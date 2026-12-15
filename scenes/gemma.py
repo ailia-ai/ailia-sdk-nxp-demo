@@ -22,14 +22,24 @@ SDK = ROOT / "sdk/linux/arm64-v8a"
 FILES = json.loads((ROOT / "models/gemma_manifest.json").read_text())
 BASE = "https://storage.googleapis.com/ailia-models/gemma/"
 MODES = {"llm": "Gemma · LLM", "vlm": "Gemma · VLM", "tool": "Gemma · Tool Use"}
-EXAMPLES = {
-    "llm": ["Explain what an NPU does in one short sentence.", "Write a haiku about the sea."],
-    "vlm": ["Describe the picture in one short sentence.", "What colors stand out in this image?"],
+PRESETS = {
+    "llm": [
+        ("What is an NPU?", "Explain what an NPU does in one short sentence."),
+        ("CPU vs. GPU", "What is the difference between a CPU and a GPU? Give one example."),
+        ("Write a haiku", "Write a haiku about the sea."),
+        ("Translate to Japanese", "Translate this into Japanese: Welcome to our AI demo!"),
+    ],
+    "vlm": [
+        ("Describe the image", "Describe the picture in one short sentence."),
+        ("Main subject", "What is the main subject of this image?"),
+        ("Colors", "What colors stand out in this image?"),
+        ("Write a caption", "Write a caption for this photo in five words or fewer."),
+    ],
     "tool": [
-        "Set the air conditioner to 20 degrees Celsius.",
-        "What is 37 times 24?",
-        "What time is it?",
-        "How much free disk space is available?",
+        ("Set AC to 20 °C", "Set the air conditioner to 20 degrees Celsius."),
+        ("Calculate 37 × 24", "What is 37 times 24?"),
+        ("Local time", "What time is it?"),
+        ("Free disk space", "How much free disk space is available?"),
     ],
 }
 TOOL_PROMPT = """Select one local tool. Reply with exactly one JSON object and nothing else. Examples:
@@ -270,9 +280,24 @@ class Generation:
                     f"Prefill {float(timing[1]):.1f} tok/s   ·   Decode {float(timing[2]):.2f} tok/s"
                 )
 
-        self.command(
-            [SDK / "gemma-nxp", text, backend, str(steps), "--stream", *extra, *ids], receive
-        )
+        args = [SDK / "gemma-nxp", text, backend, str(steps), "--stream", *extra, *ids]
+        # After a large CPU model exits, the driver may temporarily fail to
+        # allocate its contiguous slot. Never replay a partially emitted turn.
+        for attempt in range(3):
+            try:
+                self.command(args, receive)
+                break
+            except RuntimeError as error:
+                if (
+                    backend != "split8"
+                    or stream.ids
+                    or attempt == 2
+                    or str(error) != "Neutron unavailable"
+                ):
+                    raise
+                self.progress("Waiting for Neutron memory…")
+                if self.stop.wait(1 + attempt):
+                    raise Cancelled from error
         answer = stream.text.strip()
         if not answer:
             raise ValueError("No answer returned. Try another question.")

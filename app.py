@@ -72,7 +72,7 @@ def main():
     parser.add_argument(
         "--windowed", action="store_true", help="Maximized window (default)"
     )
-    parser.add_argument("--backend", choices=BACKENDS, default="ailia_npu")
+    parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp"), default="ailia_npu")
     parser.add_argument(
         "--model", choices=("sam", "grounding", "depth", "yolox", "vit", *CHAT_MODES), default="yolox"
     )
@@ -97,6 +97,10 @@ def main():
         help="Save this application window after a completed action (diagnostics)",
     )
     args = parser.parse_args()
+    if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
+        parser.error("llama.cpp requires --model llm, vlm or tool")
+    if args.model in CHAT_MODES and args.backend.startswith("ort_"):
+        parser.error("Chat supports --backend llama.cpp or ailia_npu")
     if args.autoplay_bedroom:
         args.bedroom = True
     if args.model != "sam":
@@ -150,7 +154,7 @@ def main():
             self.image_path = str(args.image.resolve())
             if args.bedroom:
                 self.image_path = str(Path(__file__).parent / "images" / "bedroom" / "00000.jpg")
-            self.backend = args.backend
+            self.backend = "ailia_npu" if args.backend == "llama.cpp" else args.backend
             self.runner = RuntimeWorker(args.models)
             self.pending_jobs = []
             self.css = Gtk.CssProvider()
@@ -191,6 +195,8 @@ def main():
             vision = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             self.pages.add_named(vision, "vision")
             self.chat = ChatPanel(self, args.models, chat_image, self.snapshot if args.snapshot else None)
+            if args.model in CHAT_MODES and args.backend in ("llama.cpp", "ailia_cpu"):
+                self.chat.backend.set_active_id("cpu")
             self.pages.add_named(self.chat, "chat")
             source_bar = Gtk.Box(spacing=8)
             self.mode_buttons = {}
@@ -876,7 +882,7 @@ def main():
                 self.pending_jobs.clear()
                 self.busy = False
                 self.pages.set_visible_child_name("chat")
-                self.title_label.set_text("ailia LLM  /  Gemma 4 E2B  /  i.MX95")
+                self.title_label.set_text("Gemma 4 E2B  /  i.MX95")
                 self.chat.select(key)
             else:
                 self.pages.set_visible_child_name("vision")

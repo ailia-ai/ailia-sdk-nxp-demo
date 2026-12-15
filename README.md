@@ -83,7 +83,8 @@ sh launch.sh --model grounding --caption "Horse. Clouds. Grasses. Sky. Hill."
 sh launch.sh --model depth            # Indoor depth, ailia-models demo image
 sh launch.sh --model yolox            # YOLOX-S 320 object detection
 sh launch.sh --model vit              # ViT-B/16 INT4 image classification
-sh launch.sh --model llm              # Text chat
+sh launch.sh --model llm              # Text chat on ailia LLM NPU
+sh launch.sh --model llm --backend llama.cpp  # Start on CPU
 sh launch.sh --model vlm              # Chat about a JPEG or PNG
 sh launch.sh --model tool             # Local tool calls
 sh launch.sh --camera 1               # Preview camera 1; press Run to infer
@@ -169,9 +170,14 @@ path=/bin/sh /path/to/ailia-sdk-nxp-demo/launch.sh --windowed
 
 ## ailia LLM / Gemma 4 E2B
 
-Choose an example or type a message. **Send** starts generation, **Stop**
+Select **llama.cpp** (CPU) or **ailia LLM NPU** in the chat toolbar.
+Switch between messages to keep the conversation. **MTP** toggles speculative
+decoding on either backend.
+
+Click one of the four prompt buttons above the input box to fill it, or type
+your own message. **Send** starts generation, **Stop**
 interrupts it, and **Clear chat** resets the conversation. Follow-up questions
-include recent turns. **VLM** uses a sample photo or **Open image…** (NPU only).
+include recent turns. **VLM** uses a sample photo or **Open image…**.
 **Tool Use** runs local arithmetic, clock, free space and simulated air
 conditioner controls. The AC setting has no effect on real devices.
 
@@ -183,16 +189,18 @@ Files are verified with SHA-256 and cached under `models/gemma/` for offline use
 
 Gemma 4 E2B IT on i.MX95, six CPU threads, 256 input tokens and 24 additional
 greedy decode steps. Median of three runs after one warm-up, excluding load
-and tokenization. Measured on 2026-12-15 with ailia-llm `fe762933`.
+and tokenization. Measured on 2026-12-15 using the bundled executable
+with llama.cpp `a5614e9` (CPU, ARM weight repacking enabled).
 NPU mode splits work between Neutron and the CPU. MTP verifies up to four
-tokens together. The table measures text inference only.
+tokens together. The table measures text inference only. All runs use the
+same prompt IDs and step count. Generated text can differ across settings.
 
 | Runtime | MTP | Prefill (tok/s) | Decode (tok/s) |
 | --- | --- | ---: | ---: |
-| ailia LLM CPU | Off | 33.67 | **4.54** |
-| ailia LLM NPU | Off | **97.96** | 3.87 |
-| ailia LLM CPU | On | 33.75 | 3.84 |
-| ailia LLM NPU | On | 97.20 | 4.07 |
+| llama.cpp | Off | 7.76 | 3.94 |
+| ailia LLM NPU | Off | **98.82** | 3.84 |
+| llama.cpp | On | 7.77 | 2.97 |
+| ailia LLM NPU | On | 97.47 | **4.10** |
 
 ## ViT-B/16 INT4
 

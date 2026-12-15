@@ -59,8 +59,11 @@ Do not commit a license file or a copied entire Python environment.
 
 ## ailia LLM
 
+Runtime source revision: `ailia-llm` `e9b41059`.
+
 `linux/arm64-v8a/gemma-nxp` runs Gemma 4 E2B on the i.MX95. The companion
 `nxp-tokenize` uses the GGUF vocabulary. Both executables run from this
 directory. The application reads the pinned GGUF manifest in `models/`.
-The runtime is built from ailia-llm `17122c9f` with streamed token output
-and end-of-turn stopping for chat. Keep the executable bits when copying.
+The `cpu` mode runs llama.cpp (`a5614e9`) with its native MTP context
+and mtmd image encoder. Only `split8` uses the custom Neutron/NEON backend.
+Both modes support streamed tokens. Keep the executable bits when copying.

@@ -6,7 +6,7 @@ from pathlib import Path
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 from scenes import default_image, image_source
-from scenes.gemma import EXAMPLES, Cancelled, Generation
+from scenes.gemma import PRESETS, Cancelled, Generation
 
 
 class ChatPanel(Gtk.Box):
@@ -19,8 +19,8 @@ class ChatPanel(Gtk.Box):
         self.toolbar = Gtk.Box(spacing=10)
         self.pack_start(self.toolbar, False, False, 0)
         self.backend = Gtk.ComboBoxText()
-        self.backend.append("split8", "ailia NPU")
-        self.backend.append("cpu", "ailia CPU")
+        self.backend.append("split8", "ailia LLM NPU")
+        self.backend.append("cpu", "llama.cpp")
         self.backend.set_active(0)
         self.mtp = Gtk.CheckButton(label="MTP")
         self.mtp.set_active(True)
@@ -45,8 +45,14 @@ class ChatPanel(Gtk.Box):
         self.status.get_style_context().add_class("muted")
         self.pack_start(self.status, False, False, 0)
         row = Gtk.Box(spacing=10)
-        self.examples = Gtk.ComboBoxText()
-        self.examples.connect("changed", self.example)
+        self.presets = Gtk.FlowBox()
+        self.presets.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.presets.set_homogeneous(True)
+        self.presets.set_min_children_per_line(2)
+        self.presets.set_max_children_per_line(4)
+        self.presets.set_column_spacing(6)
+        self.presets.set_row_spacing(4)
+        self.pack_start(self.presets, False, False, 0)
         self.entry = Gtk.Entry()
         self.entry.set_max_length(2000)
         self.entry.set_placeholder_text("Ask Gemma…")
@@ -54,7 +60,6 @@ class ChatPanel(Gtk.Box):
         self.button = Gtk.Button(label="Send")
         self.button.get_style_context().add_class("primary")
         self.button.connect("clicked", self.send)
-        row.pack_start(self.examples, False, False, 0)
         row.pack_start(self.entry, True, True, 0)
         row.pack_end(self.button, False, False, 0)
         self.pack_end(row, False, False, 0)
@@ -63,19 +68,19 @@ class ChatPanel(Gtk.Box):
         self.mode = mode
         self.open_button.set_visible(mode == "vlm")
         self.ac.set_visible(mode == "tool")
-        if mode == "vlm":
-            self.backend.set_active(0)
-        self.backend.set_sensitive(mode != "vlm")
-        self.examples.remove_all()
-        for i in range(len(EXAMPLES[mode])):
-            self.examples.append_text(f"Example {i + 1}")
-        self.examples.set_active(0)
+        for child in self.presets.get_children():
+            child.destroy()
+        for label, prompt in PRESETS[mode]:
+            button = Gtk.Button(label=label)
+            button.set_tooltip_text(prompt)
+            button.connect("clicked", self.fill_prompt, prompt)
+            self.presets.add(button)
+        self.presets.show_all()
+        self.entry.set_text(PRESETS[mode][0][1])
         self.reset()
 
-    def example(self, selector):
-        i = selector.get_active()
-        if i >= 0:
-            self.entry.set_text(EXAMPLES[self.mode][i])
+    def fill_prompt(self, _button, prompt):
+        self.entry.set_text(prompt)
 
     def choose_image(self, *_):
         dialog = Gtk.FileChooserDialog(
@@ -113,7 +118,7 @@ class ChatPanel(Gtk.Box):
                 "Try setting the simulated AC (16–30 °C), arithmetic, the clock or free disk space."
             )
         else:
-            self.bubble("Ask a question or choose an example. Replies run locally on i.MX95.")
+            self.bubble("Choose a prompt below or type a question, then press Send.")
 
     def bottom(self):
         adj = self.scroll.get_vadjustment()
@@ -186,7 +191,7 @@ class ChatPanel(Gtk.Box):
         threading.Thread(target=generate, daemon=True).start()
 
     def busy(self, active):
-        for widget in (self.window.model_selector, self.entry, self.examples, self.toolbar):
+        for widget in (self.window.model_selector, self.entry, self.presets, self.toolbar):
             widget.set_sensitive(not active)
 
     def finish(self, reply, result, error):
@@ -202,7 +207,7 @@ class ChatPanel(Gtk.Box):
             return
         answer, status, pair, tool = result
         self.history.append(pair)
-        self.status.set_text(status)
+        self.status.set_text(f"{self.backend.get_active_text()}   ·   {status}")
         if tool:
             reply.set_text("Tool call  ·  " + answer)
             self.bubble(tool)

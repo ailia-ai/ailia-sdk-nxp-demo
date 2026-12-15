@@ -70,8 +70,51 @@ class GemmaTests(unittest.TestCase):
             self.assertEqual(answer, "hi")
             model.assert_called_once_with("text")
             self.assertNotIn("--mtp", run.call_args.args[0])
+            self.assertEqual(run.call_args.args[0][2], "cpu")
             job.run("vlm", "Test", "image.png", [pair], lambda _: None)
             args = run.call_args.args[0]
+            self.assertEqual(args[2], "split8")
             self.assertIn("--mtp", args)
             self.assertIn("--image", args)
             self.assertIn("543", args)
+
+            for mode in ("vlm", "tool"):
+                with patch("scenes.gemma.call_tool", return_value="ok"):
+                    job.run(mode, "Test", "image.png", [], lambda _: None, "cpu", True)
+                args = run.call_args.args[0]
+                self.assertEqual(args[2], "cpu")
+                self.assertIn("--mtp", args)
+                self.assertEqual("--image" in args, mode == "vlm")
+
+    def test_retry_only_before_first_neutron_token(self):
+        job = Generation(".", lambda _: None)
+        calls = []
+
+        def command(args, receive):
+            calls.append(args[2])
+            if len(calls) == 1:
+                raise RuntimeError("Neutron unavailable")
+            receive("token 543 6869\n")
+            receive("token 106 00\n")
+
+        with (
+            patch.object(job, "model", side_effect=lambda name: name),
+            patch.object(job, "tokenize", return_value=["789"]),
+            patch.object(job.stop, "wait", return_value=False),
+            patch.object(job, "command", side_effect=command),
+        ):
+            job.run("llm", "Hi", None, [], lambda _: None)
+            self.assertEqual(calls, ["split8", "split8"])
+            calls.clear()
+            with self.assertRaisesRegex(RuntimeError, "Neutron unavailable"):
+                job.run("llm", "Hi", None, [], lambda _: None, "cpu")
+            self.assertEqual(calls, ["cpu"])
+
+            def interrupted(args, receive):
+                receive("token 543 6869\n")
+                raise RuntimeError("Neutron unavailable")
+
+            with patch.object(job, "command", side_effect=interrupted) as process:
+                with self.assertRaisesRegex(RuntimeError, "Neutron unavailable"):
+                    job.run("llm", "Hi", None, [], lambda _: None)
+                process.assert_called_once()
