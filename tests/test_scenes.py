@@ -17,7 +17,8 @@ class SceneImages(unittest.TestCase):
         self.assertIn("6244939", image_source(default_image("vit")))
         self.assertIn("demo7.jpg", image_source(default_image("grounding")))
         self.assertEqual(
-            image_source(default_image("depth")), image_source(ROOT / "images/bedroom/00004.jpg")
+            image_source(default_image("depth")),
+            "https://github.com/DepthAnything/Depth-Anything-V2",
         )
         self.assertIsNone(image_source("/tmp/input.jpg"))
 
@@ -30,7 +31,7 @@ class SceneImages(unittest.TestCase):
         checksums = dict(
             reversed(line.split()) for line in (ROOT / "SHA256SUMS").read_text().splitlines()
         )
-        for model in ("grounding", "yolox", "vit"):
+        for model in ("grounding", "yolox", "vit", "depth"):
             path = default_image(model)
             self.assertEqual(
                 hashlib.sha256(path.read_bytes()).hexdigest(),

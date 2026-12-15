@@ -9,13 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IMAGES = {
     "sam": "truck.jpg",
     "grounding": "grounding_dino/demo.jpg",
-    "depth": "bedroom/00000.jpg",
+    "depth": "depth_anything_v2/demo1.png",
     "yolox": "yolox/input.jpg",
     "vit": "vit/input.jpg",
 }
 
 # Original image URLs cited by the corresponding ailia-models READMEs.
 IMAGE_SOURCES = {
+    "depth_anything_v2/demo1.png": "https://github.com/DepthAnything/Depth-Anything-V2",
     "truck.jpg": "https://github.com/facebookresearch/segment-anything/blob/main/notebooks/images/truck.jpg",
     "bedroom": "https://github.com/facebookresearch/segment-anything-2/tree/main/notebooks/videos/bedroom",
     "grounding_dino/demo.jpg": "https://github.com/IDEA-Research/Grounded-Segment-Anything/blob/main/assets/demo7.jpg",
