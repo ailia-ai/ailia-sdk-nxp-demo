@@ -67,10 +67,12 @@ See `licenses/VIT_LICENSE` for the model's upstream license.
 
 The ailia logo (`images/ailia.jpg`) is from https://ailia.ai/models/img/more_ax.jpg.
 
-The SAM 2 and depth demo images are from the **official Segment Anything repositories**:
+Sources for the SAM 2 and Depth Anything demo images:
 
 - `images/truck.jpg`: https://github.com/facebookresearch/segment-anything/blob/main/notebooks/images/truck.jpg
 - `images/bedroom/*.jpg`: https://github.com/facebookresearch/sam2/tree/main/notebooks/videos/bedroom
+- `images/depth_anything_v2/demo1.png`: https://github.com/ailia-ai/ailia-models/blob/master/depth_estimation/depth_anything_v2/demo1.png
+  UI attribution uses the ailia-models README reference: https://github.com/DepthAnything/Depth-Anything-V2
 
 The detection demo inputs are copied unchanged from ailia-models, reference
 commit `35a19ec2ed4db1bfa6bcb10334f93fa74b471b17`:
