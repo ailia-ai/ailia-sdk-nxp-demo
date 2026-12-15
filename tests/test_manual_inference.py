@@ -20,6 +20,7 @@ class ManualInferenceTests(unittest.TestCase):
             "switch_model", "run_inference", "select_prompt", "select_input_mode", "poll_capture",
             "toggle_camera_inference",
             "set_status_if_changed", "show_progress",
+            "stop_capture",
         ):
             method = next(
                 node for node in ast.walk(tree)
@@ -64,6 +65,27 @@ class ManualInferenceTests(unittest.TestCase):
         self.switch_model(view, Mock(get_active_id=Mock(return_value="yolox")))
         view.start_camera.assert_not_called()
         view.show_ready.assert_called_once_with()
+
+    def test_model_switch_stops_camera_and_returns_to_image(self):
+        for mode in ("camera", "video"):
+            view = self.view(mode)
+            capture = Mock()
+            view.capture = capture
+            view.camera_inference = True
+            view.busy = True
+            view.controls = [Mock()]
+            view.stop_capture = lambda: self.stop_capture(view)
+            self.switch_model(view, Mock(get_active_id=Mock(return_value="depth")))
+            capture.close.assert_called_once_with()
+            view.runner.close.assert_called_once_with()
+            self.assertIsNone(view.capture)
+            self.assertIsNone(view.live_frame)
+            self.assertFalse(view.camera_inference)
+            self.assertFalse(view.busy)
+            self.assertEqual(view.input_mode, "image")
+            self.assertFalse(view.video_mode)
+            view.controls[0].set_sensitive.assert_called_once_with(True)
+            view.submit.assert_not_called()
 
     def test_select_camera_waits(self):
         view = self.view("image")

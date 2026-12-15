@@ -78,7 +78,7 @@ sh launch.sh --model sam --bedroom   # Five-frame tracking
 sh launch.sh --backend ort_cpu       # Start with ORT CPU
 sh launch.sh --image /path/to/image.jpg
 sh launch.sh --model grounding --caption "Horse. Clouds. Grasses. Sky. Hill."
-sh launch.sh --model depth            # Indoor depth, Bedroom image
+sh launch.sh --model depth            # Indoor depth, ailia-models demo image
 sh launch.sh --model yolox            # YOLOX-S 320 object detection
 sh launch.sh --model vit              # ViT-B/16 INT4 image classification
 sh launch.sh --camera 1               # Preview camera 1; press Run to infer
@@ -423,7 +423,7 @@ python3 scripts/grounding_convert.py --source groundingdino_swint_ogc.onnx \
 ### Controls
 
 Select **Depth Anything V2** or run `sh launch.sh --model depth`. The indoor
-Hypersim Small model starts with the Bedroom image. Open an image, press
+Hypersim Small model starts with the ailia-models Depth Anything V2 example image. Open an image, press
 **Estimate depth**, or **Compare all 4**. Toggle **Show depth map** to see the
 original image; click a pixel to read its estimated distance.
 All backends share the selected display range (0–5 m by default; 10 m and
@@ -548,7 +548,9 @@ calibration distribution. Completed records are bundled in each model's
 Grounding DINO uses `images/grounding_dino/demo.jpg` and YOLOX uses
 `images/yolox/input.jpg`; ViT uses `images/vit/input.jpg`, copied from their respective ailia-models examples.
 Selecting a model loads its example image; **Open Image** selects a custom input.
-SAM 2 and Depth Anything use images from the official Segment Anything repositories:
+Depth Anything uses [demo1.png](https://github.com/ailia-ai/ailia-models/blob/master/depth_estimation/depth_anything_v2/demo1.png)
+from the ailia-models Depth Anything V2 example.
+SAM 2 uses images from the official Segment Anything repositories:
 [truck.jpg](https://github.com/facebookresearch/segment-anything/blob/main/notebooks/images/truck.jpg) and
 [Bedroom](https://github.com/facebookresearch/sam2/tree/main/notebooks/videos/bedroom).
 See [NOTICE.md](NOTICE.md) for attribution and licenses.

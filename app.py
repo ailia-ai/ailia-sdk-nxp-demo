@@ -157,10 +157,10 @@ def main():
             self.add(root)
             heading = Gtk.Box(spacing=14)
             self.model_selector = Gtk.ComboBoxText()
+            self.model_selector.append("yolox", "YOLOX-S 320")
             self.model_selector.append("sam", "SAM 2.1 Tiny")
             self.model_selector.append("grounding", "Grounding DINO")
             self.model_selector.append("depth", "Depth Anything V2")
-            self.model_selector.append("yolox", "YOLOX-S 320")
             self.model_selector.append("vit", "ViT-B/16 INT4")
             self.model_selector.set_active_id(self.model)
             self.model_selector.connect("changed", self.switch_model)
@@ -850,12 +850,17 @@ def main():
 
         def switch_model(self, selector):
             self.after_live = None
+            self.stop_capture()
+            self.live_frame = None
+            self.autoplay_pending = False
             self.model = selector.get_active_id()
-            self.input_mode = input_mode_for_model(self.model, self.input_mode)
+            self.input_mode = "image"
             self.live_timing.set_text("")
             self.runner.close()
             self.busy = False
             self.pending_jobs = []
+            for control in self.controls:
+                control.set_sensitive(True)
             self.video_mode, self.video_frame = False, 0
             self.points, self.mask, self.detections = [], None, []
             self.depth = None
@@ -863,8 +868,7 @@ def main():
             reset_measurement_table(self.cells)
             self.update_model_controls()
             self.load_image()
-            if self.capture is None:
-                self.show_ready()
+            self.show_ready()
 
         def switch(self, selector):
             self.after_live = None
