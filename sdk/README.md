@@ -65,5 +65,7 @@ Runtime source revision: `ailia-llm` `e9b41059`.
 `nxp-tokenize` uses the GGUF vocabulary. Both executables run from this
 directory. The application reads the pinned GGUF manifest in `models/`.
 The `cpu` mode runs llama.cpp (`a5614e9`) with its native MTP context
-and mtmd image encoder. Only `split8` uses the custom Neutron/NEON backend.
+and mtmd image encoder. The `split8` mode loads the Neutron/NEON backend
+from `libailia_llm_neutron.so` next to `gemma-nxp`. Keep both files together.
+CPU mode works without the plug-in.
 Both modes support streamed tokens. Keep the executable bits when copying.
