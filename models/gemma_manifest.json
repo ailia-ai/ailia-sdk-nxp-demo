@@ -1,0 +1,5 @@
+{
+  "text": ["gemma-4-E2B-it-Q4_K_M.gguf", 3106735776, "ac0069ebccd39925d836f24a88c0f0c858d20578c29b21ab7cedce66ee576845"],
+  "assistant": ["mtp-gemma-4-E2B-it-Q4_0.gguf", 59235648, "586f2460b909008640981ec34060aa864e03c144fbabfb3173c4335087e4aae0"],
+  "vision": ["gemma-4-E2B-it-mmproj-BF16.gguf", 986833856, "5399938a59d07b2ad2c30a7e6e9e51519eab4f696f68eb7e9a0e0bc360b4af34"]
+}

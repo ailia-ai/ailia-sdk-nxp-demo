@@ -1,4 +1,4 @@
-# ailia Vision / i.MX95 Demo
+# ailia Vision and LLM / i.MX95 Demo
 
 | SAM 2.1 Tiny | Grounding DINO |
 | --- | --- |
@@ -8,7 +8,9 @@
 | **ViT-B/16 INT4** | |
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | |
 
-An interactive HDMI demo comparing ailia and NXP ONNX Runtime on CPU and NPU.
+An interactive HDMI demo for vision and on-device chat.
+Choose **Gemma · LLM**, **Gemma · VLM** or **Gemma · Tool Use** to [chat with Gemma 4 E2B](#ailia-llm--gemma-4-e2b).
+For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
 Select **SAM 2.1 Tiny**, **Grounding DINO**, **Depth Anything V2**, **YOLOX-S 320**, or **ViT-B/16 INT4** in the upper-left corner.
 SAM segments clicked objects and tracks them across five Bedroom frames; Grounding DINO detects objects described by an English prompt.
 Depth Anything V2 estimates indoor metric depth.
@@ -81,11 +83,14 @@ sh launch.sh --model grounding --caption "Horse. Clouds. Grasses. Sky. Hill."
 sh launch.sh --model depth            # Indoor depth, ailia-models demo image
 sh launch.sh --model yolox            # YOLOX-S 320 object detection
 sh launch.sh --model vit              # ViT-B/16 INT4 image classification
+sh launch.sh --model llm              # Text chat
+sh launch.sh --model vlm              # Chat about a JPEG or PNG
+sh launch.sh --model tool             # Local tool calls
 sh launch.sh --camera 1               # Preview camera 1; press Run to infer
 sh launch.sh --video-input /tmp/test.avi  # Diagnostic camera replay without USB hardware
 ```
 
-Use the **Image / Video / Camera** buttons above the preview:
+For the five vision models, use the **Image / Video / Camera** buttons above the preview:
 
 - **Image**: use the model's bundled image or **Open image…**.
 - **Video**: SAM 2 only. Click the target in the first Bedroom frame, then
@@ -161,6 +166,33 @@ To add a launcher to the Weston panel, append the following to `weston.ini`:
 icon=/path/to/ailia-sdk-nxp-demo/ailia-logo.png
 path=/bin/sh /path/to/ailia-sdk-nxp-demo/launch.sh --windowed
 ```
+
+## ailia LLM / Gemma 4 E2B
+
+Choose an example or type a message. **Send** starts generation, **Stop**
+interrupts it, and **Clear chat** resets the conversation. Follow-up questions
+include recent turns. **VLM** uses a sample photo or **Open image…** (NPU only).
+**Tool Use** runs local arithmetic, clock, free space and simulated air
+conditioner controls. The AC setting has no effect on real devices.
+
+The first message downloads the Q4_K_M model (3.11 GB), the optional Q4_0
+MTP assistant (59 MB) and, for VLM only, the BF16 projector (987 MB).
+Files are verified with SHA-256 and cached under `models/gemma/` for offline use.
+
+### Benchmark
+
+Gemma 4 E2B IT on i.MX95, six CPU threads, 256 input tokens and 24 additional
+greedy decode steps. Median of three runs after one warm-up, excluding load
+and tokenization. Measured on 2026-12-15 with ailia-llm `fe762933`.
+NPU mode splits work between Neutron and the CPU. MTP verifies up to four
+tokens together. The table measures text inference only.
+
+| Runtime | MTP | Prefill (tok/s) | Decode (tok/s) |
+| --- | --- | ---: | ---: |
+| ailia LLM CPU | Off | 33.67 | **4.54** |
+| ailia LLM NPU | Off | **97.96** | 3.87 |
+| ailia LLM CPU | On | 33.75 | 3.84 |
+| ailia LLM NPU | On | 97.20 | 4.07 |
 
 ## ViT-B/16 INT4
 
@@ -559,5 +591,5 @@ See [NOTICE.md](NOTICE.md) for attribution and licenses.
 
 `app.py` is the shared GUI; `runtime.py` manages inference sessions and worker requests.
 Model-specific code lives in `scenes/`: `sam2.py`, `sam2_video.py`,
-`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, and `vit.py`.
+`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, `vit.py`, `chat.py` and `gemma.py`.
 `scripts/` contains model conversion and benchmark commands; `images/` contains demo inputs.

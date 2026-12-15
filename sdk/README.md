@@ -56,3 +56,11 @@ The public pip version does not provide the NXP NPU backend.
 Run these commands on the i.MX95, with the demo stopped. The copy only
 replaces `libailia.so`; other pip-installed files are left untouched.
 Do not commit a license file or a copied entire Python environment.
+
+## ailia LLM
+
+`linux/arm64-v8a/gemma-nxp` runs Gemma 4 E2B on the i.MX95. The companion
+`nxp-tokenize` uses the GGUF vocabulary. Both executables run from this
+directory. The application reads the pinned GGUF manifest in `models/`.
+The runtime is built from ailia-llm `17122c9f` with streamed token output
+and end-of-turn stopping for chat. Keep the executable bits when copying.

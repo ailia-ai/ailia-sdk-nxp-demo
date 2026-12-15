@@ -95,3 +95,10 @@ included. Public repository access does not remove the SDK license terms.
 NXP's Neutron driver and ONNX Runtime are not redistributed here; use the
 versions provided by the target BSP under their respective license terms.
 No blanket license for the SDK binary or NXP components is granted by this repository.
+
+## Gemma 4 E2B
+
+The app downloads Gemma 4 E2B IT, its MTP assistant and the vision projector
+from ailia-models on demand. See [Gemma 4](licenses/GEMMA4_LICENSE).
+The ARM64 binaries use llama.cpp and ggml ([MIT](licenses/LLAMA_CPP_LICENSE))
+and stb_image ([MIT](licenses/STB_IMAGE_LICENSE)).
