@@ -19,7 +19,7 @@ class ChatPanel(Gtk.Box):
         self.toolbar = Gtk.Box(spacing=10)
         self.pack_start(self.toolbar, False, False, 0)
         self.backend = Gtk.ComboBoxText()
-        self.backend.append("split8", "ailia LLM NPU")
+        self.backend.append("npu", "ailia LLM NPU")
         self.backend.append("cpu", "llama.cpp")
         self.backend.set_active(0)
         self.mtp = Gtk.CheckButton(label="MTP")

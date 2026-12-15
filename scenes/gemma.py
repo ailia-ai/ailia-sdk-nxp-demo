@@ -231,7 +231,7 @@ class Generation:
             raise ValueError("Cannot tokenize the message.")
         return ids
 
-    def run(self, mode, prompt, image, history, update, backend="split8", mtp=True):
+    def run(self, mode, prompt, image, history, update, backend="npu", mtp=True):
         text = self.model("text")
         extra = []
         if mtp:
@@ -289,7 +289,7 @@ class Generation:
                 break
             except RuntimeError as error:
                 if (
-                    backend != "split8"
+                    backend != "npu"
                     or stream.ids
                     or attempt == 2
                     or str(error) != "Neutron unavailable"

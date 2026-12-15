@@ -73,7 +73,7 @@ class GemmaTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][2], "cpu")
             job.run("vlm", "Test", "image.png", [pair], lambda _: None)
             args = run.call_args.args[0]
-            self.assertEqual(args[2], "split8")
+            self.assertEqual(args[2], "npu")
             self.assertIn("--mtp", args)
             self.assertIn("--image", args)
             self.assertIn("543", args)
@@ -104,7 +104,7 @@ class GemmaTests(unittest.TestCase):
             patch.object(job, "command", side_effect=command),
         ):
             job.run("llm", "Hi", None, [], lambda _: None)
-            self.assertEqual(calls, ["split8", "split8"])
+            self.assertEqual(calls, ["npu", "npu"])
             calls.clear()
             with self.assertRaisesRegex(RuntimeError, "Neutron unavailable"):
                 job.run("llm", "Hi", None, [], lambda _: None, "cpu")

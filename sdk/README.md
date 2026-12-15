@@ -59,13 +59,14 @@ Do not commit a license file or a copied entire Python environment.
 
 ## ailia LLM
 
+Gemma CLI source revision: `ailia-llm` `693138b4`.
 Neutron plug-in source revision: `ailia-llm` `c2c1a302`.
 
 `linux/arm64-v8a/gemma-nxp` runs Gemma 4 E2B on the i.MX95. The companion
 `nxp-tokenize` uses the GGUF vocabulary. Both executables run from this
 directory. The application reads the pinned GGUF manifest in `models/`.
 The `cpu` mode runs llama.cpp (`a5614e9`) with its native MTP context
-and mtmd image encoder. The `split8` mode loads the Neutron/NEON backend
+and mtmd image encoder. The `npu` mode loads the Neutron/NEON backend
 from `libailia_llm_neutron.so` next to `gemma-nxp`. Keep both files together.
 CPU mode works without the plug-in.
 Both modes support streamed tokens. Keep the executable bits when copying.
