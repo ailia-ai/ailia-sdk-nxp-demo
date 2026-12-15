@@ -59,7 +59,7 @@ Do not commit a license file or a copied entire Python environment.
 
 ## ailia LLM
 
-Runtime source revision: `ailia-llm` `e9b41059`.
+Neutron plug-in source revision: `ailia-llm` `c2c1a302`.
 
 `linux/arm64-v8a/gemma-nxp` runs Gemma 4 E2B on the i.MX95. The companion
 `nxp-tokenize` uses the GGUF vocabulary. Both executables run from this

@@ -189,7 +189,7 @@ Files are verified with SHA-256 and cached under `models/gemma/` for offline use
 
 Gemma 4 E2B IT on i.MX95, six CPU threads, 256 input tokens and 24 additional
 greedy decode steps. Median of three runs after one warm-up, excluding load
-and tokenization. Measured on 2026-12-15 using the bundled executable
+and tokenization. Measured on 2026-12-15 before the Neutron attention update
 with llama.cpp `a5614e9` (CPU, ARM weight repacking enabled).
 NPU mode splits work between Neutron and the CPU. MTP verifies up to four
 tokens together. The table measures text inference only. All runs use the
