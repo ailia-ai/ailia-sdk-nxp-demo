@@ -72,6 +72,7 @@ def main():
     parser.add_argument(
         "--windowed", action="store_true", help="Maximized window (default)"
     )
+    parser.add_argument("--gemma-size", choices=("E2B", "E4B"), default="E2B")
     parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp"), default="ailia_npu")
     parser.add_argument(
         "--model", choices=("sam", "grounding", "depth", "yolox", "vit", *CHAT_MODES), default="yolox"
@@ -98,7 +99,7 @@ def main():
     )
     args = parser.parse_args()
     if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
-        parser.error("llama.cpp requires --model llm, vlm or tool")
+        parser.error("llama.cpp requires --model llm, vlm, alm or tool")
     if args.model in CHAT_MODES and args.backend.startswith("ort_"):
         parser.error("Chat supports --backend llama.cpp or ailia_npu")
     if args.autoplay_bedroom:
@@ -194,7 +195,9 @@ def main():
             root.pack_start(self.pages, True, True, 0)
             vision = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             self.pages.add_named(vision, "vision")
-            self.chat = ChatPanel(self, args.models, chat_image, self.snapshot if args.snapshot else None)
+            self.chat = ChatPanel(
+                self, args.models, chat_image, self.snapshot if args.snapshot else None, args.gemma_size
+            )
             if args.model in CHAT_MODES and args.backend in ("llama.cpp", "ailia_cpu"):
                 self.chat.backend.set_active_id("cpu")
             self.pages.add_named(self.chat, "chat")
@@ -882,9 +885,10 @@ def main():
                 self.pending_jobs.clear()
                 self.busy = False
                 self.pages.set_visible_child_name("chat")
-                self.title_label.set_text("Gemma 4 E2B  /  i.MX95")
+                self.title_label.set_text("Gemma 4  /  i.MX95")
                 self.chat.select(key)
             else:
+                self.chat.close()
                 self.pages.set_visible_child_name("vision")
                 self.switch_model(selector)
 
@@ -1170,7 +1174,7 @@ def main():
 
         def shutdown(self, *_):
             self.closing = True
-            self.chat.cancel()
+            self.chat.close()
             if self.capture is not None:
                 self.capture.close()
             self.runner.close()

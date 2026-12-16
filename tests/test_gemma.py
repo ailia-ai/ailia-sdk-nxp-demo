@@ -4,16 +4,16 @@ import hashlib
 import io
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from scenes.gemma import FILES, Cancelled, Generation, TokenStream, call_tool
+from scenes.gemma import FILES, Cancelled, Generation, call_tool
 
 
 class GemmaTests(unittest.TestCase):
     def test_verified_download_and_cache(self):
         payload = b"test model"
         spec = ("test.gguf", len(payload), hashlib.sha256(payload).hexdigest())
-        with tempfile.TemporaryDirectory() as directory, patch.dict(FILES, text=spec):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(FILES["E2B"], text=spec):
             job = Generation(directory, lambda _: None)
             with patch("urllib.request.urlopen", return_value=io.BytesIO(payload)) as request:
                 path = job.model("text")
@@ -29,14 +29,6 @@ class GemmaTests(unittest.TestCase):
             job.cancel()
             with self.assertRaises(Cancelled):
                 job.model("text")
-
-    def test_token_fragments_and_turn_end(self):
-        stream = TokenStream()
-        for i, piece in enumerate(["Hello", "▁", "<0xE7>", "<0x8C>", "<0xAB>"]):
-            stream.feed(f"token {200 + i} {piece.encode().hex()}\n")
-        stream.feed("token 106 3c7475726e7c3e\n")
-        self.assertEqual(stream.feed("token 201 78\n"), "Hello 猫")
-        self.assertTrue(stream.done)
 
     def test_tool_allowlist(self):
         self.assertEqual(call_tool('{"tool":"multiply","a":37,"b":24}'), "888")
@@ -54,67 +46,107 @@ class GemmaTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 call_tool(value)
 
-    def test_history_and_optional_models(self):
-        job = Generation(".", lambda _: None)
+    def setUp(self):
+        self.job = Generation(".", lambda _: None)
+        self.sdk = MagicMock()
+        self.factory = self.sdk.AiliaLLM
+        self.factory.get_backend_list.return_value = [
+            {"idx": 2, "backend_name": "Neutron"},
+            {"idx": 4, "backend_name": "CPU"},
+        ]
+        self.llm = self.factory.return_value
+        self.llm.token_count.return_value = 2
+        self.llm.prompt_token_count.return_value = 8
+        self.llm.generated_token_count.return_value = 2
+        self.llm.context_full.return_value = False
+        self.llm.generate.return_value = ["Hello ", "猫"]
+        module = patch.dict("sys.modules", {"sdk.ailia_llm": self.sdk})
+        module.start()
+        self.addCleanup(module.stop)
+        self.job.model = lambda name: name
 
-        def command(args, receive):
-            receive("token 543 6869\n")
-            receive("token 106 00\n")
+    def test_variant_files(self):
+        for variant in ("E2B", "E4B"):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as folder:
+                job = Generation(folder, lambda _: None, variant)
+                for role in ("text", "assistant", "vision"):
+                    name, size, digest = FILES[variant][role]
+                    self.assertIn(f"-{variant}-", name)
+                    self.assertGreater(size, 0)
+                    self.assertRegex(digest, r"^[0-9a-f]{64}$")
+                    with patch("shutil.disk_usage", return_value=MagicMock(free=0)):
+                        with self.assertRaisesRegex(OSError, name):
+                            job.model(role)
 
-        with (
-            patch.object(job, "model", side_effect=lambda name: name) as model,
-            patch.object(job, "tokenize", return_value=["789"]),
-            patch.object(job, "command", side_effect=command) as run,
-        ):
-            answer, _, pair, _ = job.run("llm", "Hi", None, [], lambda _: None, "cpu", False)
-            self.assertEqual(answer, "hi")
-            model.assert_called_once_with("text")
-            self.assertNotIn("--mtp", run.call_args.args[0])
-            self.assertEqual(run.call_args.args[0][2], "cpu")
-            job.run("vlm", "Test", "image.png", [pair], lambda _: None)
-            args = run.call_args.args[0]
-            self.assertEqual(args[2], "npu")
-            self.assertIn("--mtp", args)
-            self.assertIn("--image", args)
-            self.assertIn("543", args)
+    def test_variant_switch_releases_previous_model(self):
+        self.job.open("vlm", "npu", True)
+        self.job.variant = "E4B"
+        self.job.open("vlm", "npu", True)
+        self.llm.close.assert_called_once()
+        self.assertEqual(self.llm.open.call_count, 2)
+        self.assertEqual(self.llm.open_multimodal_projector.call_count, 2)
+        self.assertEqual(self.llm.open_mtp_model.call_count, 2)
 
-            for mode in ("vlm", "tool"):
-                with patch("scenes.gemma.call_tool", return_value="ok"):
-                    job.run(mode, "Test", "image.png", [], lambda _: None, "cpu", True)
-                args = run.call_args.args[0]
-                self.assertEqual(args[2], "cpu")
-                self.assertIn("--mtp", args)
-                self.assertEqual("--image" in args, mode == "vlm")
+    def test_stream_and_reuse(self):
+        output = []
+        answer, _, pair, _ = self.job.run("llm", "Hi", None, [], output.append)
+        self.assertEqual(output, ["Hello", "Hello 猫"])
+        self.assertEqual(answer, "Hello 猫")
+        self.job.run("llm", "Again", None, [pair], output.append)
+        self.llm.open.assert_called_once_with("text", n_ctx=8192)
+        self.llm.set_backend.assert_called_once_with(2)
+        self.llm.open_mtp_model.assert_called_once_with("assistant", 3)
+        self.assertEqual(self.llm.generate.call_args.args[0][:2], list(pair))
+        self.job.close()
+        self.llm.close.assert_called_once()
 
-    def test_retry_only_before_first_neutron_token(self):
-        job = Generation(".", lambda _: None)
-        calls = []
+    def test_backend_and_image_switch(self):
+        self.job.run("llm", "Hi", None, [], lambda _: None, "cpu", False)
+        self.llm.set_backend.assert_called_once_with(4)
+        self.llm.open_mtp_model.assert_not_called()
+        _, _, pair, _ = self.job.run("vlm", "Hi", "a.jpg", [], lambda _: None)
+        self.llm.close.assert_called_once()
+        self.llm.open_multimodal_projector.assert_called_once_with("vision")
+        self.job.run("vlm", "Again", "a.jpg", [pair], lambda _: None)
+        messages = self.llm.generate.call_args.args[0]
+        self.assertEqual(sum("media_data" in m for m in messages), 1)
+        self.assertEqual(messages[0]["media_data"][0]["file_path"], "a.jpg")
+        self.assertNotIn("media_data", pair[0])
 
-        def command(args, receive):
-            calls.append(args[2])
-            if len(calls) == 1:
-                raise RuntimeError("Neutron unavailable")
-            receive("token 543 6869\n")
-            receive("token 106 00\n")
+    def test_audio_once_after_first_question(self):
+        self.llm.get_multimodal_capabilities.return_value = {"audio": True}
+        _, _, pair, _ = self.job.run("alm", "Listen", b"wav", [], lambda _: None, "cpu")
+        self.job.run("alm", "Repeat", b"wav", [pair], lambda _: None, "cpu")
+        messages = self.llm.generate.call_args.args[0]
+        self.assertEqual(messages[0]["content"], "Listen\n<__media__>")
+        self.assertEqual(messages[0]["media_data"], [{"media_type": "audio", "data": b"wav"}])
+        self.assertNotIn("media_data", messages[-1])
+        self.llm.open_multimodal_projector.assert_called_once_with("vision")
+        self.llm.open_mtp_model.assert_called_once_with("assistant", 3)
+        self.job.run("alm", "Listen", b"wav", [], lambda _: None, "npu", False)
+        self.llm.set_backend.assert_called_with(2)
+        self.llm.get_multimodal_capabilities.return_value = {"audio": False}
+        with self.assertRaisesRegex(RuntimeError, "audio"):
+            self.job.run("alm", "Listen", b"wav", [], lambda _: None, "npu", True)
 
-        with (
-            patch.object(job, "model", side_effect=lambda name: name),
-            patch.object(job, "tokenize", return_value=["789"]),
-            patch.object(job.stop, "wait", return_value=False),
-            patch.object(job, "command", side_effect=command),
-        ):
-            job.run("llm", "Hi", None, [], lambda _: None)
-            self.assertEqual(calls, ["npu", "npu"])
-            calls.clear()
-            with self.assertRaisesRegex(RuntimeError, "Neutron unavailable"):
-                job.run("llm", "Hi", None, [], lambda _: None, "cpu")
-            self.assertEqual(calls, ["cpu"])
+    def test_structured_call(self):
+        self.llm.generate_json.return_value = ["preview"]
+        self.llm.get_response_json.return_value = {
+            "tool_calls": [{"function": {"name": "multiply", "arguments": '{"a":37,"b":24}'}}]
+        }
+        result = self.job.run("tool", "37 x 24", None, [], lambda _: None)
+        self.assertEqual(result[-1], "888")
+        self.llm.set_tools.assert_called_once()
+        self.llm.generate.assert_not_called()
+        self.llm.get_response_json.return_value = {"tool_calls": []}
+        with self.assertRaises(ValueError):
+            self.job.run("tool", "Unsupported", None, [], lambda _: None)
 
-            def interrupted(args, receive):
-                receive("token 543 6869\n")
-                raise RuntimeError("Neutron unavailable")
-
-            with patch.object(job, "command", side_effect=interrupted) as process:
-                with self.assertRaisesRegex(RuntimeError, "Neutron unavailable"):
-                    job.run("llm", "Hi", None, [], lambda _: None)
-                process.assert_called_once()
+    def test_cancel_and_missing_device(self):
+        self.factory.get_backend_list.return_value = []
+        with self.assertRaisesRegex(RuntimeError, "Neutron"):
+            self.job.run("llm", "Hi", None, [], lambda _: None)
+        self.llm.open.assert_not_called()
+        self.job.cancel()
+        with self.assertRaises(Cancelled):
+            self.job.run("llm", "Hi", None, [], lambda _: None)

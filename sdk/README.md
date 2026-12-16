@@ -27,7 +27,7 @@ Source-file hashes are recorded in the model manifests.
 The bundled integer models require this runtime; replace models and library
 together. Dedicated static-QDQ MatMul/Conv NPU pattern recognition was removed.
 This is not the public pip SDK binary. See `../NOTICE.md` and the SDK terms
-in `../licenses/`. No license key, Python binding or Neutron driver is bundled here.
+in `../licenses/`. No license key, ailia vision Python binding or Neutron driver is bundled here.
 
 Built/tested on NXP i.MX Distro 6.18-wrynose. Required ELF symbol versions
 include GLIBC_2.43, GLIBCXX_3.4.32 and CXXABI_1.3.15. Older BSP images require
@@ -59,14 +59,14 @@ Do not commit a license file or a copied entire Python environment.
 
 ## ailia LLM
 
-Gemma CLI source revision: `ailia-llm` `693138b4`.
-Neutron plug-in source revision: `ailia-llm` `c2c1a302`.
+The Gemma scenes use the standard ailia LLM Python binding (`ailia_llm.py`)
+and `linux/arm64-v8a/libailia_llm.so`. Keep `libailia_llm_neutron.so` next
+to the main library for the Neutron backend. The CPU backend uses llama.cpp.
+Both backends support streaming, MTP, images, audio and tool calls through the same API.
+The GGUF downloads are pinned in `models/gemma_manifest.json`.
 
-`linux/arm64-v8a/gemma-nxp` runs Gemma 4 E2B on the i.MX95. The companion
-`nxp-tokenize` uses the GGUF vocabulary. Both executables run from this
-directory. The application reads the pinned GGUF manifest in `models/`.
-The `cpu` mode runs llama.cpp (`a5614e9`) with its native MTP context
-and mtmd image encoder. The `npu` mode loads the Neutron/NEON backend
-from `libailia_llm_neutron.so` next to `gemma-nxp`. Keep both files together.
-CPU mode works without the plug-in.
-Both modes support streamed tokens. Keep the executable bits when copying.
+The Python binding is from `ailia-llm` revision `693138b4`. The SDK core and Neutron plug-in
+include mixed text and media prefill for Gemma 4 E2B and E4B on i.MX95.
+Update both libraries together to process up to 256 tokens in each block.
+The Neutron plug-in includes the Gemma 4 audio and vision encoders. The ARM64 core was built on
+i.MX95 with the CPU and Neutron backends and statically linked llama.cpp.

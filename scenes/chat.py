@@ -5,19 +5,25 @@ from pathlib import Path
 
 from gi.repository import GdkPixbuf, GLib, Gtk
 
-from scenes import default_image, image_source
-from scenes.gemma import PRESETS, Cancelled, Generation
+from scenes import audio, default_image, image_source
+from scenes.gemma import FILES, PRESETS, Cancelled, Generation
 
 
 class ChatPanel(Gtk.Box):
-    def __init__(self, window, models, image, snapshot=None):
+    def __init__(self, window, models, image, snapshot=None, variant="E2B"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.window, self.models, self.snapshot = window, models, snapshot
         self.image = image or default_image("vit")
         self.job = None
+        self.session = Generation(models, self.progress, variant)
         self.history = []
         self.toolbar = Gtk.Box(spacing=10)
         self.pack_start(self.toolbar, False, False, 0)
+        self.variant = Gtk.ComboBoxText()
+        for name in FILES:
+            self.variant.append(name, name)
+        self.variant.set_active_id(variant)
+        self.variant.connect("changed", self.change_variant)
         self.backend = Gtk.ComboBoxText()
         self.backend.append("npu", "ailia LLM NPU")
         self.backend.append("cpu", "llama.cpp")
@@ -30,9 +36,26 @@ class ChatPanel(Gtk.Box):
         self.ac.set_ellipsize(3)
         self.clear = Gtk.Button(label="Clear chat")
         self.clear.connect("clicked", self.reset)
-        for item in (self.backend, self.mtp, self.open_button, self.ac):
+        for item in (self.variant, self.backend, self.mtp, self.open_button, self.ac):
             self.toolbar.pack_start(item, item == self.ac, item == self.ac, 0)
         self.toolbar.pack_end(self.clear, False, False, 0)
+
+        self.recorder = self.wav = None
+        self.audio_bar = Gtk.Box(spacing=10)
+        self.pack_start(self.audio_bar, False, False, 0)
+        self.source = Gtk.ComboBoxText()
+        self.source.append("wav", "Sample WAV")
+        self.source.append("mic", "Microphone")
+        self.source.set_active(0)
+        self.source.connect("changed", self.select_audio)
+        self.record = Gtk.Button(label="Record")
+        self.record.connect("clicked", self.toggle_record)
+        self.waveform = Gtk.DrawingArea()
+        self.waveform.set_size_request(100, 64)
+        self.waveform.connect("draw", self.draw_audio)
+        self.duration = Gtk.Label()
+        for widget in (self.source, self.record, self.waveform, self.duration):
+            self.audio_bar.pack_start(widget, widget == self.waveform, widget == self.waveform, 0)
 
         self.scroll = Gtk.ScrolledWindow()
         self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -64,8 +87,36 @@ class ChatPanel(Gtk.Box):
         row.pack_end(self.button, False, False, 0)
         self.pack_end(row, False, False, 0)
 
+    def progress(self, text):
+        def apply():
+            if self.job:
+                self.status.set_text(text)
+
+        GLib.idle_add(apply)
+
+    def close(self):
+        if self.recorder:
+            self.finish_record(discard=True)
+        self.wav = None
+        if self.job:
+            self.cancel()
+        else:
+            self.session.close()
+
+    def change_variant(self, selector):
+        self.session.close()
+        self.session.variant = selector.get_active_id()
+        self.reset()
+
     def select(self, mode):
+        self.close()
         self.mode = mode
+        self.audio_bar.set_visible(mode == "alm")
+        if mode == "alm":
+            if self.source.get_active_id() != "wav":
+                self.source.set_active_id("wav")
+            else:
+                self.select_audio()
         self.open_button.set_visible(mode == "vlm")
         self.ac.set_visible(mode == "tool")
         for child in self.presets.get_children():
@@ -77,10 +128,73 @@ class ChatPanel(Gtk.Box):
             self.presets.add(button)
         self.presets.show_all()
         self.entry.set_text(PRESETS[mode][0][1])
-        self.reset()
+        if mode != "alm":
+            self.reset()
 
     def fill_prompt(self, _button, prompt):
         self.entry.set_text(prompt)
+
+    def select_audio(self, *_):
+        sample = self.source.get_active_id() == "wav"
+        self.record.set_visible(not sample)
+        self.wav = audio.SAMPLE.read_bytes() if sample else None
+        self.reset()
+
+    def draw_audio(self, widget, cr):
+        pcm = self.recorder.pcm if self.recorder else audio.samples(self.wav) if self.wav else b""
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        bars = audio.peaks(pcm, max(1, width // 3))
+        cr.set_source_rgb(0.04, 0.52, 0.60)
+        cr.set_line_width(2)
+        for i, peak in enumerate(bars):
+            x = (i + 0.5) * width / len(bars)
+            amplitude = max(1, peak * height / 2)
+            cr.move_to(x, height / 2 - amplitude)
+            cr.line_to(x, height / 2 + amplitude)
+        cr.stroke()
+
+    def toggle_record(self, *_):
+        if self.recorder:
+            self.finish_record()
+            return
+        try:
+            self.recorder = audio.Recorder()
+        except OSError as error:
+            self.status.set_text(str(error))
+            return
+        self.wav = None
+        self.reset()
+        self.record.set_label("Stop")
+        self.source.set_sensitive(False)
+        self.busy(True)
+        self.status.set_text("Recording… Stop when ready (30 s maximum).")
+        self.deadline = GLib.get_monotonic_time() + audio.SECONDS * 1_000_000
+        self.timer = GLib.timeout_add(60, self.poll_record)
+
+    def poll_record(self):
+        if not self.recorder.poll() or GLib.get_monotonic_time() >= self.deadline:
+            self.timer = None
+            self.finish_record()
+            return False
+        self.duration.set_text(f"{len(self.recorder.pcm) / (2 * audio.RATE):.1f} s")
+        self.waveform.queue_draw()
+        return True
+
+    def finish_record(self, discard=False):
+        if self.timer:
+            GLib.source_remove(self.timer)
+        recorder, self.recorder = self.recorder, None
+        recorder.close()
+        self.record.set_label("Record")
+        self.source.set_sensitive(True)
+        self.busy(False)
+        if not discard:
+            try:
+                self.wav = audio.encode(recorder.pcm)
+                self.reset()
+            except ValueError as error:
+                self.reset()
+                self.status.set_text(str(error))
 
     def choose_image(self, *_):
         dialog = Gtk.FileChooserDialog(
@@ -103,7 +217,20 @@ class ChatPanel(Gtk.Box):
             widget.destroy()
         self.ac.set_text("Simulated AC · not set")
         self.status.set_text("Send a message to start. Missing models will download on first use.")
-        if self.mode == "vlm":
+        self.button.set_sensitive(self.mode != "alm" or bool(self.wav))
+        if self.mode == "alm":
+            self.waveform.queue_draw()
+            duration = len(audio.samples(self.wav)) / (2 * audio.RATE) if self.wav else 0
+            self.duration.set_text(f"{duration:.1f} s")
+            self.status.set_text(
+                "Choose a prompt or enter a question. CPU audio processing may take several minutes."
+            )
+            self.bubble(
+                "Ask a question about the audio and press Send."
+                if self.wav
+                else "Press Record to capture up to 30 seconds of audio."
+            )
+        elif self.mode == "vlm":
             try:
                 pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(self.image), 384, 240, True)
                 picture = Gtk.Image.new_from_pixbuf(pix)
@@ -146,6 +273,8 @@ class ChatPanel(Gtk.Box):
             self.button.set_sensitive(False)
             self.status.set_text("Stopping…")
             return
+        if self.mode == "alm" and not self.wav:
+            return
         question = self.entry.get_text().strip()
         if not question:
             return
@@ -154,6 +283,7 @@ class ChatPanel(Gtk.Box):
         reply = self.bubble("…")
         self.button.set_label("Stop")
         self.busy(True)
+        self.audio_bar.set_sensitive(False)
         self.status.set_text("Preparing…")
 
         def notify(callback, *args):
@@ -167,12 +297,13 @@ class ChatPanel(Gtk.Box):
             reply.set_text(answer)
             GLib.idle_add(self.bottom)
 
-        job = Generation(self.models, lambda text: notify(self.status.set_text, text))
+        job = self.session
+        job.stop.clear()
         self.job = job
         args = (
             self.mode,
             question,
-            self.image,
+            self.wav if self.mode == "alm" else self.image,
             list(self.history),
             lambda text: notify(update, text),
             self.backend.get_active_id(),
@@ -184,11 +315,13 @@ class ChatPanel(Gtk.Box):
                 result = job.run(*args)
                 notify(self.finish, reply, result, None)
             except Cancelled:
+                job.close()
                 notify(self.finish, reply, None, "Stopped")
             except Exception as error:
+                job.close()
                 notify(self.finish, reply, None, str(error))
 
-        threading.Thread(target=generate, daemon=True).start()
+        threading.Thread(target=generate).start()
 
     def busy(self, active):
         for widget in (self.window.model_selector, self.entry, self.presets, self.toolbar):
@@ -198,6 +331,7 @@ class ChatPanel(Gtk.Box):
         stopped = self.job.stop.is_set()
         self.job = None
         self.busy(False)
+        self.audio_bar.set_sensitive(True)
         self.button.set_label("Send")
         self.button.set_sensitive(True)
         self.entry.grab_focus()
@@ -207,6 +341,7 @@ class ChatPanel(Gtk.Box):
             return
         answer, status, pair, tool = result
         self.history.append(pair)
+        self.history = self.history[-16:]
         self.status.set_text(f"{self.backend.get_active_text()}   ·   {status}")
         if tool:
             reply.set_text("Tool call  ·  " + answer)

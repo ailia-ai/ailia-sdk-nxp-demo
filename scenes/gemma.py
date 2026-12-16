@@ -1,14 +1,10 @@
-"""Gemma 4 E2B demos using the standalone i.MX95 runtime."""
+"""Gemma 4 demos using the ailia LLM Python API."""
 
-import codecs
 import hashlib
 import json
 import math
 import operator
-import os
-import re
 import shutil
-import subprocess
 import tempfile
 import threading
 import time
@@ -17,11 +13,16 @@ from datetime import datetime
 from pathlib import Path
 
 from scenes import ROOT
+from settings import CPU_THREADS
 
-SDK = ROOT / "sdk/linux/arm64-v8a"
 FILES = json.loads((ROOT / "models/gemma_manifest.json").read_text())
 BASE = "https://storage.googleapis.com/ailia-models/gemma/"
-MODES = {"llm": "Gemma · LLM", "vlm": "Gemma · VLM", "tool": "Gemma · Tool Use"}
+MODES = {
+    "llm": "Gemma · LLM",
+    "vlm": "Gemma · VLM",
+    "alm": "Gemma · ALM",
+    "tool": "Gemma · Tool Use",
+}
 PRESETS = {
     "llm": [
         ("What is an NPU?", "Explain what an NPU does in one short sentence."),
@@ -35,6 +36,12 @@ PRESETS = {
         ("Colors", "What colors stand out in this image?"),
         ("Write a caption", "Write a caption for this photo in five words or fewer."),
     ],
+    "alm": [
+        ("Transcribe", "Transcribe this audio in its original language."),
+        ("Summarize", "Summarize this audio in one short sentence."),
+        ("Language", "Which language is spoken in this recording?"),
+        ("Translate", "Translate the speech into English."),
+    ],
     "tool": [
         ("Set AC to 20 °C", "Set the air conditioner to 20 degrees Celsius."),
         ("Calculate 37 × 24", "What is 37 times 24?"),
@@ -42,16 +49,6 @@ PRESETS = {
         ("Free disk space", "How much free disk space is available?"),
     ],
 }
-TOOL_PROMPT = """Select one local tool. Reply with exactly one JSON object and nothing else. Examples:
-Set the air conditioner to 22 degrees -> {"tool":"set_air_conditioner_temperature","temperature":22}
-What is 12 plus 4? -> {"tool":"add","a":12,"b":4}
-What is 100 minus 35? -> {"tool":"subtract","a":100,"b":35}
-What is 6 times 7? -> {"tool":"multiply","a":6,"b":7}
-What is 18 divided by 3? -> {"tool":"divide","a":18,"b":3}
-What time is it? -> {"tool":"clock"}
-How much free disk space is available? -> {"tool":"disk"}
-Unsupported request -> {"tool":"unknown"}
-Request: """
 OPERATIONS = {
     "add": operator.add,
     "subtract": operator.sub,
@@ -91,30 +88,27 @@ def call_tool(text):
     return str(result)
 
 
-class TokenStream:
-    """Decode verified tokens, including byte fallback sequences split across rows."""
+def tool(name, description, *arguments):
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {key: {"type": "number"} for key in arguments},
+                "required": list(arguments),
+            },
+        },
+    }
 
-    def __init__(self):
-        self.utf8 = codecs.getincrementaldecoder("utf-8")("replace")
-        self.text = ""
-        self.ids = []
-        self.channel = False
-        self.done = False
 
-    def feed(self, line):
-        _, token, data = line.rstrip("\n").split(" ", 2)
-        token = int(token)
-        if token in (1, 106):
-            self.done = True
-        elif token in (100, 101):
-            self.channel = token == 100
-        elif not self.channel and not self.done:
-            self.ids.append(str(token))
-            piece = bytes.fromhex(data)
-            if re.fullmatch(rb"<0x[0-9A-Fa-f]{2}>", piece):
-                piece = bytes.fromhex(piece[3:5].decode())
-            self.text += self.utf8.decode(piece).replace("▁", " ")
-        return self.text.strip()
+TOOLS = [
+    tool("set_air_conditioner_temperature", "Set the AC to 16–30 degrees Celsius.", "temperature"),
+    tool("clock", "Get the current local time."),
+    tool("disk", "Get available disk space."),
+    *(tool(name, f"{name.capitalize()} two numbers, a and b.", "a", "b") for name in OPERATIONS),
+]
 
 
 class Cancelled(Exception):
@@ -127,17 +121,20 @@ def signature(path, expected):
 
 
 class Generation:
-    def __init__(self, models, progress):
+    def __init__(self, models, progress, variant="E2B"):
+        self.variant = variant
         self.folder = Path(models) / "gemma"
         self.progress = progress
         self.stop = threading.Event()
+        self.llm = None
+        self.config = None
 
     def check(self):
         if self.stop.is_set():
             raise Cancelled
 
     def model(self, role):
-        name, size, expected = FILES[role]
+        name, size, expected = FILES[self.variant][role]
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self.folder / name
         marker = path.with_suffix(".sha256")
@@ -188,124 +185,120 @@ class Generation:
 
     def cancel(self):
         self.stop.set()
-        process = getattr(self, "process", None)
-        if process is not None:
-            process.kill()
 
-    def command(self, args, on_line):
-        self.check()
-        env = dict(os.environ, OMP_NUM_THREADS="6", OMP_WAIT_POLICY="PASSIVE")
-        with subprocess.Popen(
-            args,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=env,
-            text=True,
-            errors="replace",
-        ) as process:
-            self.process = process
-            try:
-                self.check()
-                last = ""
-                for line in process.stdout:
-                    self.check()
-                    last = line.strip()
-                    on_line(line)
-                self.check()
-                if process.wait():
-                    raise RuntimeError(last or f"Runtime exited ({process.returncode})")
-            finally:
-                if process.poll() is None:
-                    process.kill()
-                self.process = None
+    def close(self):
+        if self.llm is not None:
+            self.llm.close()
+            self.llm = self.config = None
 
-    def tokenize(self, model, message):
-        ids = []
+    def open(self, mode, backend, mtp):
+        config = (self.variant, mode, backend, mtp)
+        if self.config == config:
+            return self.llm
+        self.close()
+        from sdk.ailia_llm import AiliaLLM
 
-        def collect(line):
-            if re.fullmatch(r"2(?: [0-9]+)*\s*", line):
-                ids.extend(line.split()[1:])
-
-        self.command([SDK / "nxp-tokenize", model, message], collect)
-        if not ids:
-            raise ValueError("Cannot tokenize the message.")
-        return ids
-
-    def run(self, mode, prompt, image, history, update, backend="npu", mtp=True):
+        name = {"npu": "Neutron", "cpu": "CPU"}[backend]
+        devices = AiliaLLM.get_backend_list()
+        index = next((d["idx"] for d in devices if d["backend_name"] == name), None)
+        if index is None:
+            raise RuntimeError(f"{name} backend is unavailable.")
         text = self.model("text")
-        extra = []
-        if mtp:
-            extra += ["--mtp", self.model("assistant")]
-        if mode == "vlm":
-            extra += ["--image", self.model("vision"), image, "384", "240"]
-        self.progress("Tokenizing…")
-        if mode == "tool":
-            prompt = TOOL_PROMPT + prompt
-        # Pinned Gemma 4 vocabulary. The tokenizer treats user input as literal
-        # text, so generated and user messages cannot inject turn delimiters.
-        turn = [
-            "105",
-            "2364",
-            "107",
-            *self.tokenize(text, prompt),
-            "106",
-            "107",
-            "105",
-            "4368",
-            "107",
-        ]
-        previous = []
-        for pair in reversed(history):
-            if len(previous) + len(pair) + len(turn) > 768:
-                break
-            previous[:0] = pair
-        ids = ["2", *previous, *turn]
-        if len(ids) > 1024:
-            raise ValueError("Use a shorter question (up to 1024 tokens).")
-        steps = 48 if mode == "tool" else 192
-        self.progress("Loading Gemma 4 E2B…")
+        assistant = self.model("assistant") if mtp else None
+        projector = self.model("vision") if mode in ("vlm", "alm") else None
+        self.progress(f"Loading Gemma 4 {self.variant}…")
+        llm = AiliaLLM()
+        try:
+            llm.set_backend(index)
+            llm.set_num_threads(CPU_THREADS)
+            llm.open(str(text), n_ctx=8192)
+            self.check()
+            if assistant:
+                llm.open_mtp_model(str(assistant), 3)
+            if projector:
+                llm.open_multimodal_projector(str(projector))
+                if mode == "alm" and not llm.get_multimodal_capabilities()["audio"]:
+                    raise RuntimeError("The selected projector does not support audio.")
+            llm.set_thinking(False)
+            if mode == "tool":
+                llm.set_tools(TOOLS)
+        except Exception:
+            llm.close()
+            raise
+        self.llm, self.config = llm, config
+        return llm
+
+    def run(self, mode, prompt, media, history, update, backend="npu", mtp=True):
+        self.check()
         start = time.monotonic()
-        stream = TokenStream()
-        metrics = []
-
-        def receive(line):
-            if line.startswith("token "):
-                message = stream.feed(line)
-                if message:
-                    update(message)
-            elif "load_s=" in line:
-                self.progress("Generating…")
-            elif timing := re.search(r"pp=([\d.]+) tg=([\d.]+)", line):
-                metrics.append(
-                    f"Prefill {float(timing[1]):.1f} tok/s   ·   Decode {float(timing[2]):.2f} tok/s"
-                )
-
-        args = [SDK / "gemma-nxp", text, backend, str(steps), "--stream", *extra, *ids]
-        # After a large CPU model exits, the driver may temporarily fail to
-        # allocate its contiguous slot. Never replay a partially emitted turn.
-        for attempt in range(3):
-            try:
-                self.command(args, receive)
+        reused = self.config == (self.variant, mode, backend, mtp)
+        llm = self.open(mode, backend, mtp)
+        self.check()
+        count = llm.token_count(prompt)
+        if count > 1024:
+            raise ValueError("Use a shorter question (up to 1024 tokens).")
+        user = {"role": "user", "content": prompt}
+        messages = [user]
+        for previous, response in reversed(history):
+            count += llm.token_count(previous["content"]) + llm.token_count(response["content"])
+            if count > 768:
                 break
-            except RuntimeError as error:
-                if (
-                    backend != "npu"
-                    or stream.ids
-                    or attempt == 2
-                    or str(error) != "Neutron unavailable"
-                ):
-                    raise
-                self.progress("Waiting for Neutron memory…")
-                if self.stop.wait(1 + attempt):
-                    raise Cancelled from error
-        answer = stream.text.strip()
+            messages[:0] = [previous, response]
+        if mode == "vlm":
+            # Include the selected picture once, even on follow-up turns.
+            messages[0] = dict(
+                messages[0],
+                content="<__media__>\n" + messages[0]["content"],
+                media_data=[{"media_type": "image", "file_path": str(media)}],
+            )
+        elif mode == "alm":
+            messages[0] = dict(
+                messages[0],
+                content=messages[0]["content"] + "\n<__media__>",
+                media_data=[{"media_type": "audio", "data": media}],
+            )
+        self.progress("Generating…")
+        generate = llm.generate_json if mode == "tool" else llm.generate
+        limit = 96 if mode == "tool" else 192
+        answer = ""
+        first = None
+        begin = time.monotonic()
+        for delta in generate(messages, top_k=1, top_p=1.0, temp=0.0):
+            self.check()
+            if first is None:
+                first = time.monotonic()
+            answer += delta
+            if delta and mode != "tool":
+                update(answer.strip())
+            if llm.generated_token_count() >= limit:
+                break
+        end = time.monotonic()
+        self.check()
+        tokens = llm.generated_token_count()
+        status = f"{end - start:.1f} s"
+        if first is not None and first > begin:
+            # Cached history counts toward prompt tokens without being re-evaluated.
+            if reused or mode in ("alm", "vlm"):
+                status += f"   ·   First token {first - begin:.2f} s"
+            else:
+                status += f"   ·   Prefill {llm.prompt_token_count() / (first - begin):.1f} tok/s"
+            if tokens > 1 and end > first:
+                status += f"   ·   Decode {(tokens - 1) / (end - first):.2f} tok/s"
+        if tokens >= limit or llm.context_full():
+            status += "   ·   Token limit"
+        result = None
+        answer = answer.strip()
+        if mode == "tool":
+            calls = llm.get_response_json().get("tool_calls", [])
+            if len(calls) != 1:
+                raise ValueError("Please request one supported tool at a time.")
+            function = calls[0]["function"]
+            args = json.loads(function["arguments"])
+            if not isinstance(args, dict) or "tool" in args:
+                raise ValueError("Invalid tool arguments.")
+            answer = json.dumps({"tool": function["name"], **args})
+            result = call_tool(answer)
         if not answer:
             raise ValueError("No answer returned. Try another question.")
-        status = f"{time.monotonic() - start:.1f} s including load"
-        if metrics:
-            status += "   ·   " + metrics[0]
-        if not stream.done:
-            status += "   ·   Token limit"
-        result = call_tool(answer) if mode == "tool" else None
-        pair = turn + stream.ids + ["106", "107"]
+        pair = (user, {"role": "assistant", "content": answer})
         return answer, status, pair, result

@@ -9,7 +9,7 @@
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | |
 
 An interactive HDMI demo for vision and on-device chat.
-Choose **Gemma · LLM**, **Gemma · VLM** or **Gemma · Tool Use** to [chat with Gemma 4 E2B](#ailia-llm--gemma-4-e2b).
+Choose **Gemma · LLM**, **Gemma · VLM**, **Gemma · ALM** or **Gemma · Tool Use** to [chat with Gemma 4 E2B or E4B](#ailia-llm--gemma-4).
 For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
 Select **SAM 2.1 Tiny**, **Grounding DINO**, **Depth Anything V2**, **YOLOX-S 320**, or **ViT-B/16 INT4** in the upper-left corner.
 SAM segments clicked objects and tracks them across five Bedroom frames; Grounding DINO detects objects described by an English prompt.
@@ -84,6 +84,7 @@ sh launch.sh --model depth            # Indoor depth, ailia-models demo image
 sh launch.sh --model yolox            # YOLOX-S 320 object detection
 sh launch.sh --model vit              # ViT-B/16 INT4 image classification
 sh launch.sh --model llm              # Text chat on ailia LLM NPU
+sh launch.sh --model alm              # Audio chat on ailia LLM NPU
 sh launch.sh --model llm --backend llama.cpp  # Start on CPU
 sh launch.sh --model vlm              # Chat about a JPEG or PNG
 sh launch.sh --model tool             # Local tool calls
@@ -168,9 +169,14 @@ icon=/path/to/ailia-sdk-nxp-demo/ailia-logo.png
 path=/bin/sh /path/to/ailia-sdk-nxp-demo/launch.sh --windowed
 ```
 
-## ailia LLM / Gemma 4 E2B
+## ailia LLM / Gemma 4
 
+All Gemma scenes use the [ailia LLM Python API](sdk/README.md#ailia-llm).
+Choose **E2B** (default) or **E4B** in the toolbar. Changing size clears the chat
+and unloads the previous model. To start with E4B, run `./launch.sh --model llm --gemma-size E4B`.
 Select **llama.cpp** (CPU) or **ailia LLM NPU** in the chat toolbar.
+The app reuses the loaded model across messages in the same scene with the
+same backend and MTP setting.
 Switch between messages to keep the conversation. **MTP** toggles speculative
 decoding on either backend.
 
@@ -178,18 +184,38 @@ Click one of the four prompt buttons above the input box to fill it, or type
 your own message. **Send** starts generation, **Stop**
 interrupts it, and **Clear chat** resets the conversation. Follow-up questions
 include recent turns. **VLM** uses a sample photo or **Open image…**.
+
+**ALM** supports both **ailia LLM NPU** and **llama.cpp**. Neutron runs
+the audio encoder’s large matrix products and the CPU handles audio preprocessing.
+Choose **Sample WAV** to try [demo.wav](audio/demo.wav) from ailia-models-kotlin,
+or select **Microphone**, press **Record**, then **Stop** (30 seconds maximum).
+Choose a prompt and press **Send**. Ask follow-up questions about the same clip.
+Switching audio sources or recording again clears the conversation.
+Recording uses ALSA `arecord`, prefers a USB microphone, and keeps 16 kHz mono
+audio in memory.
+
+On i.MX95 with E2B, transcribing the bundled 10.5-second WAV took **28.8 s** with
+Neutron and **137.8 s** with llama.cpp. Both runs used MTP, six threads and
+the Transcribe preset, including model loading with the GGUFs already cached.
+The transcripts matched on this sample (one run per backend).
+
 **Tool Use** runs local arithmetic, clock, free space and simulated air
 conditioner controls. The AC setting has no effect on real devices.
 
-The first message downloads the Q4_K_M model (3.11 GB), the optional Q4_0
-MTP assistant (59 MB) and, for VLM only, the BF16 projector (987 MB).
+The first message downloads the selected model and any required components.
+
+| Model | Q4_K_M | Q4_0 assistant (MTP) | BF16 projector (VLM and ALM) |
+|---|---:|---:|---:|
+| E2B | 3.11 GB | 59 MB | 987 MB |
+| E4B | 4.98 GB | 60 MB | 992 MB |
+
 Files are verified with SHA-256 and cached under `models/gemma/` for offline use.
 
 ### Benchmark
 
 Gemma 4 E2B IT on i.MX95, six CPU threads, 256 input tokens and 24 additional
 greedy decode steps. Median of three runs after one warm-up, excluding load
-and tokenization. Measured on 2026-12-15 before the Neutron attention update
+and tokenization. Measured on 2026-12-15 with the earlier standalone runtime
 with llama.cpp `a5614e9` (CPU, ARM weight repacking enabled).
 NPU mode splits work between Neutron and the CPU. MTP verifies up to four
 tokens together. The table measures text inference only. All runs use the
