@@ -65,8 +65,11 @@ to the main library for the Neutron backend. The CPU backend uses llama.cpp.
 Both backends support streaming, MTP, images, audio and tool calls through the same API.
 The GGUF downloads are pinned in `models/gemma_manifest.json`.
 
-The Python binding is from `ailia-llm` revision `693138b4`. The SDK core and Neutron plug-in
-include mixed text and media prefill for Gemma 4 E2B and E4B on i.MX95.
+The Python binding is from `ailia-llm` revision `693138b4`. The ARM64 core and Neutron
+plug-in are the binaries benchmarked at `ailia-llm` revision `1aa1e1a0` on the
+`nxp` branch. They support mixed text and media prefill for Gemma 4 E2B and E4B.
+The plug-in reserves space for MTP assistant weights and groups attention
+heads when verifying four tokens.
 Update both libraries together to process up to 256 tokens in each block.
 The Neutron plug-in includes the Gemma 4 audio and vision encoders. The ARM64 core was built on
 i.MX95 with the CPU and Neutron backends and statically linked llama.cpp.

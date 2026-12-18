@@ -8,8 +8,7 @@
 | **ViT-B/16 INT4** | |
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | |
 
-An interactive HDMI demo for vision and on-device chat.
-Choose **Gemma · LLM**, **Gemma · VLM**, **Gemma · ALM** or **Gemma · Tool Use** to [chat with Gemma 4 E2B or E4B](#ailia-llm--gemma-4).
+An interactive HDMI demo for vision and [on-device chat with Gemma 4](#ailia-llm--gemma-4).
 For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
 Select **SAM 2.1 Tiny**, **Grounding DINO**, **Depth Anything V2**, **YOLOX-S 320**, or **ViT-B/16 INT4** in the upper-left corner.
 SAM segments clicked objects and tracks them across five Bedroom frames; Grounding DINO detects objects described by an English prompt.
@@ -83,11 +82,6 @@ sh launch.sh --model grounding --caption "Horse. Clouds. Grasses. Sky. Hill."
 sh launch.sh --model depth            # Indoor depth, ailia-models demo image
 sh launch.sh --model yolox            # YOLOX-S 320 object detection
 sh launch.sh --model vit              # ViT-B/16 INT4 image classification
-sh launch.sh --model llm              # Text chat on ailia LLM NPU
-sh launch.sh --model alm              # Audio chat on ailia LLM NPU
-sh launch.sh --model llm --backend llama.cpp  # Start on CPU
-sh launch.sh --model vlm              # Chat about a JPEG or PNG
-sh launch.sh --model tool             # Local tool calls
 sh launch.sh --camera 1               # Preview camera 1; press Run to infer
 sh launch.sh --video-input /tmp/test.avi  # Diagnostic camera replay without USB hardware
 ```
@@ -168,65 +162,6 @@ To add a launcher to the Weston panel, append the following to `weston.ini`:
 icon=/path/to/ailia-sdk-nxp-demo/ailia-logo.png
 path=/bin/sh /path/to/ailia-sdk-nxp-demo/launch.sh --windowed
 ```
-
-## ailia LLM / Gemma 4
-
-All Gemma scenes use the [ailia LLM Python API](sdk/README.md#ailia-llm).
-Choose **E2B** (default) or **E4B** in the toolbar. Changing size clears the chat
-and unloads the previous model. To start with E4B, run `./launch.sh --model llm --gemma-size E4B`.
-Select **llama.cpp** (CPU) or **ailia LLM NPU** in the chat toolbar.
-The app reuses the loaded model across messages in the same scene with the
-same backend and MTP setting.
-Switch between messages to keep the conversation. **MTP** toggles speculative
-decoding on either backend.
-
-Click one of the four prompt buttons above the input box to fill it, or type
-your own message. **Send** starts generation, **Stop**
-interrupts it, and **Clear chat** resets the conversation. Follow-up questions
-include recent turns. **VLM** uses a sample photo or **Open image…**.
-
-**ALM** supports both **ailia LLM NPU** and **llama.cpp**. Neutron runs
-the audio encoder’s large matrix products and the CPU handles audio preprocessing.
-Choose **Sample WAV** to try [demo.wav](audio/demo.wav) from ailia-models-kotlin,
-or select **Microphone**, press **Record**, then **Stop** (30 seconds maximum).
-Choose a prompt and press **Send**. Ask follow-up questions about the same clip.
-Switching audio sources or recording again clears the conversation.
-Recording uses ALSA `arecord`, prefers a USB microphone, and keeps 16 kHz mono
-audio in memory.
-
-On i.MX95 with E2B, transcribing the bundled 10.5-second WAV took **28.8 s** with
-Neutron and **137.8 s** with llama.cpp. Both runs used MTP, six threads and
-the Transcribe preset, including model loading with the GGUFs already cached.
-The transcripts matched on this sample (one run per backend).
-
-**Tool Use** runs local arithmetic, clock, free space and simulated air
-conditioner controls. The AC setting has no effect on real devices.
-
-The first message downloads the selected model and any required components.
-
-| Model | Q4_K_M | Q4_0 assistant (MTP) | BF16 projector (VLM and ALM) |
-|---|---:|---:|---:|
-| E2B | 3.11 GB | 59 MB | 987 MB |
-| E4B | 4.98 GB | 60 MB | 992 MB |
-
-Files are verified with SHA-256 and cached under `models/gemma/` for offline use.
-
-### Benchmark
-
-Gemma 4 E2B IT on i.MX95, six CPU threads, 256 input tokens and 24 additional
-greedy decode steps. Median of three runs after one warm-up, excluding load
-and tokenization. Measured on 2026-12-15 with the earlier standalone runtime
-with llama.cpp `a5614e9` (CPU, ARM weight repacking enabled).
-NPU mode splits work between Neutron and the CPU. MTP verifies up to four
-tokens together. The table measures text inference only. All runs use the
-same prompt IDs and step count. Generated text can differ across settings.
-
-| Runtime | MTP | Prefill (tok/s) | Decode (tok/s) |
-| --- | --- | ---: | ---: |
-| llama.cpp | Off | 7.76 | 3.94 |
-| ailia LLM NPU | Off | **98.82** | 3.84 |
-| llama.cpp | On | 7.77 | 2.97 |
-| ailia LLM NPU | On | 97.47 | **4.10** |
 
 ## ViT-B/16 INT4
 
@@ -627,3 +562,31 @@ See [NOTICE.md](NOTICE.md) for attribution and licenses.
 Model-specific code lives in `scenes/`: `sam2.py`, `sam2_video.py`,
 `grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, `vit.py`, `chat.py` and `gemma.py`.
 `scripts/` contains model conversion and benchmark commands; `images/` contains demo inputs.
+
+## ailia LLM / Gemma 4
+
+Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
+Select **E2B** or **E4B**, **llama.cpp** (CPU) or **ailia LLM NPU**, and optionally
+enable **MTP** for speculative decoding. The first message downloads the
+required files to `models/gemma/` for offline use.
+
+- **LLM** — Chat using a preset or your own prompt.
+- **VLM** — Ask about the sample image or open your own.
+- **ALM** — Transcribe or summarize the [sample audio](audio/demo.wav) or a microphone recording.
+- **Tool Use** — Calculate, check the time or free disk space, or adjust a simulated air conditioner.
+
+### LLM benchmark
+
+Gemma 4 IT Q4_K_M on i.MX95, in tokens per second. Prefill used 256 input
+tokens. Decode used 1,000 output tokens and excludes the first token.
+
+| Runtime | MTP | E2B prefill | E2B decode | E4B prefill | E4B decode |
+| --- | --- | ---: | ---: | ---: | ---: |
+| llama.cpp | Off | 6.487 | 2.884 | 3.088 | 1.584 |
+| ailia LLM NPU | Off | 90.718 | **3.324** | 36.145 | **2.006** |
+| llama.cpp | On | 6.291 | 2.008 | 2.998 | 1.117 |
+| ailia LLM NPU | On | **94.381** | 2.430 | **37.208** | 1.515 |
+
+Each configuration ran once after warm-up with four threads and greedy sampling.
+The CPU results are from December 16, 2026, and the NPU results from December 18.
+The interactive demo uses six threads.
