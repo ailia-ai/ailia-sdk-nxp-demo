@@ -104,3 +104,9 @@ The ARM64 binaries use llama.cpp and ggml ([MIT](licenses/LLAMA_CPP_LICENSE))
 and stb_image ([MIT](licenses/STB_IMAGE_LICENSE)).
 
 The ALM sample [demo.wav](audio/demo.wav) comes from [ailia-models-kotlin](https://github.com/ailia-ai/ailia-models-kotlin/blob/qnn/app/src/main/res/raw/demo.wav).
+
+## IPA P Gothic
+
+`fonts/ipagp.ttf` is distributed unmodified from the
+[IPAfont 003.03 package](https://moji.or.jp/wp-content/ipafont/IPAfont/IPAfont00303.zip)
+under the [IPA Font License Agreement v1.0](licenses/IPA_Font_License_Agreement_v1.0.txt).

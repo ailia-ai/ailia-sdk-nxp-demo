@@ -18,4 +18,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
 fi
 cd "$DEMO_DIR"
 python3 scripts/download_models.py
+# Add Japanese glyphs to the system font selection for this demo only.
+export FONTCONFIG_FILE="$DEMO_DIR/fonts/fonts.conf"
+export LC_CTYPE=C.UTF-8
 exec python3 app.py "$@"

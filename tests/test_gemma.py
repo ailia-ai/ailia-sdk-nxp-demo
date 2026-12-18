@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from scenes.gemma import FILES, Cancelled, Generation, call_tool
+from scenes.gemma import FILES, Cancelled, Generation, ToolResponseError, call_tool
 
 
 class GemmaTests(unittest.TestCase):
@@ -49,6 +49,7 @@ class GemmaTests(unittest.TestCase):
     def setUp(self):
         self.job = Generation(".", lambda _: None)
         self.sdk = MagicMock()
+        self.sdk.AiliaLLMError = RuntimeError
         self.factory = self.sdk.AiliaLLM
         self.factory.get_backend_list.return_value = [
             {"idx": 2, "backend_name": "Neutron"},
@@ -132,15 +133,26 @@ class GemmaTests(unittest.TestCase):
     def test_structured_call(self):
         self.llm.generate_json.return_value = ["preview"]
         self.llm.get_response_json.return_value = {
-            "tool_calls": [{"function": {"name": "multiply", "arguments": '{"a":37,"b":24}'}}]
+            "role": "assistant",
+            "tool_calls": [
+                {"id": "call_0", "function": {"name": "multiply", "arguments": '{"a":37,"b":24}'}}
+            ],
         }
         result = self.job.run("tool", "37 x 24", None, [], lambda _: None)
         self.assertEqual(result[-1], "888")
         self.llm.set_tools.assert_called_once()
         self.llm.generate.assert_not_called()
         self.llm.get_response_json.return_value = {"tool_calls": []}
-        with self.assertRaises(ValueError):
-            self.job.run("tool", "Unsupported", None, [], lambda _: None)
+        turn = result[2]
+        self.assertEqual(turn[2], {"role": "tool", "tool_call_id": "call_0", "content": "888"})
+        self.assertEqual(turn[3], {"role": "assistant", "content": "888"})
+        with self.assertRaises(ToolResponseError):
+            self.job.run("tool", "Unsupported", None, [turn], lambda _: None)
+        self.assertEqual(self.llm.generate_json.call_args.args[0][:-1], list(turn))
+        self.llm.get_response_json.return_value = turn[1]
+        self.job.run("tool", "Again", None, [turn], lambda _: None)
+        self.llm.open.assert_called_once()
+        self.llm.close.assert_not_called()
 
     def test_cancel_and_missing_device(self):
         self.factory.get_backend_list.return_value = []

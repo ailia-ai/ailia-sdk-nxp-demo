@@ -6,7 +6,7 @@ from pathlib import Path
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 from scenes import audio, default_image, image_source
-from scenes.gemma import FILES, PRESETS, Cancelled, Generation
+from scenes.gemma import FILES, PRESETS, Cancelled, Generation, ToolResponseError
 
 
 class ChatPanel(Gtk.Box):
@@ -314,6 +314,8 @@ class ChatPanel(Gtk.Box):
             try:
                 result = job.run(*args)
                 notify(self.finish, reply, result, None)
+            except ToolResponseError as error:
+                notify(self.finish, reply, None, str(error))
             except Cancelled:
                 job.close()
                 notify(self.finish, reply, None, "Stopped")
@@ -339,8 +341,8 @@ class ChatPanel(Gtk.Box):
             reply.set_text("Stopped" if stopped else error)
             self.status.set_text("Message excluded from conversation history.")
             return
-        answer, status, pair, tool = result
-        self.history.append(pair)
+        answer, status, turn, tool = result
+        self.history.append(turn)
         self.history = self.history[-16:]
         self.status.set_text(f"{self.backend.get_active_text()}   ·   {status}")
         if tool:

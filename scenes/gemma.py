@@ -111,6 +111,35 @@ TOOLS = [
 ]
 
 
+class ToolResponseError(ValueError):
+    """The generated call was unusable, but the inference session is still valid."""
+
+
+def tool_response(llm):
+    from sdk.ailia_llm import AILIA_LLM_STATUS_INVALID_STATE, AiliaLLMError
+
+    try:
+        response = llm.get_response_json()
+        calls = response.get("tool_calls", [])
+        if len(calls) != 1:
+            raise ValueError("Please request one supported tool at a time.")
+        call = calls[0]
+        function = call["function"]
+        args = json.loads(function["arguments"])
+        if not isinstance(args, dict) or "tool" in args or not call["id"]:
+            raise ValueError("Invalid tool arguments.")
+        answer = json.dumps({"tool": function["name"], **args})
+        result = call_tool(answer)
+    except AiliaLLMError as error:
+        if error.code != AILIA_LLM_STATUS_INVALID_STATE:
+            raise
+        raise ToolResponseError("Incomplete tool call. Try another question.") from error
+    except (KeyError, TypeError, ValueError) as error:
+        raise ToolResponseError(str(error)) from error
+    reply = {"role": "tool", "tool_call_id": call["id"], "content": result}
+    return answer, response, reply
+
+
 class Cancelled(Exception):
     pass
 
@@ -239,11 +268,15 @@ class Generation:
             raise ValueError("Use a shorter question (up to 1024 tokens).")
         user = {"role": "user", "content": prompt}
         messages = [user]
-        for previous, response in reversed(history):
-            count += llm.token_count(previous["content"]) + llm.token_count(response["content"])
+        for turn in reversed(history):
+            for message in turn:
+                if message.get("content"):
+                    count += llm.token_count(message["content"])
+                if message.get("tool_calls"):
+                    count += llm.token_count(json.dumps(message["tool_calls"], ensure_ascii=False))
             if count > 768:
                 break
-            messages[:0] = [previous, response]
+            messages[:0] = turn
         if mode == "vlm":
             # Include the selected picture once, even on follow-up turns.
             messages[0] = dict(
@@ -286,19 +319,13 @@ class Generation:
                 status += f"   ·   Decode {(tokens - 1) / (end - first):.2f} tok/s"
         if tokens >= limit or llm.context_full():
             status += "   ·   Token limit"
-        result = None
-        answer = answer.strip()
         if mode == "tool":
-            calls = llm.get_response_json().get("tool_calls", [])
-            if len(calls) != 1:
-                raise ValueError("Please request one supported tool at a time.")
-            function = calls[0]["function"]
-            args = json.loads(function["arguments"])
-            if not isinstance(args, dict) or "tool" in args:
-                raise ValueError("Invalid tool arguments.")
-            answer = json.dumps({"tool": function["name"], **args})
-            result = call_tool(answer)
+            answer, response, reply = tool_response(llm)
+            # Close the tool turn with the same result displayed in the UI.
+            # Otherwise Gemma may answer the previous call on the next request.
+            final = {"role": "assistant", "content": reply["content"]}
+            return answer, status, (user, response, reply, final), reply["content"]
+        answer = answer.strip()
         if not answer:
             raise ValueError("No answer returned. Try another question.")
-        pair = (user, {"role": "assistant", "content": answer})
-        return answer, status, pair, result
+        return answer, status, (user, {"role": "assistant", "content": answer}), None
