@@ -294,7 +294,7 @@ class ChatPanel(Gtk.Box):
             GLib.idle_add(apply)
 
         def update(answer):
-            reply.set_text(answer)
+            reply.set_text("Tool preview  ·  " + answer if self.mode == "tool" else answer)
             GLib.idle_add(self.bottom)
 
         job = self.session

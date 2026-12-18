@@ -115,6 +115,17 @@ class ToolResponseError(ValueError):
     """The generated call was unusable, but the inference session is still valid."""
 
 
+def tool_preview(text):
+    """Show Gemma's call as it streams. Only the final SDK response can run a tool."""
+    _, marker, call = text.partition("<|tool_call>")
+    if not marker:
+        return ""
+    call = call.partition("<tool_call|>")[0].strip()
+    if call in ("", "call"):
+        return ""
+    return call.removeprefix("call:").replace('<|"|>', '"').strip()
+
+
 def tool_response(llm):
     from sdk.ailia_llm import AILIA_LLM_STATUS_INVALID_STATE, AiliaLLMError
 
@@ -301,8 +312,10 @@ class Generation:
             if first is None:
                 first = time.monotonic()
             answer += delta
-            if delta and mode != "tool":
-                update(answer.strip())
+            if delta:
+                preview = tool_preview(answer) if mode == "tool" else answer.strip()
+                if preview:
+                    update(preview)
             if llm.generated_token_count() >= limit:
                 break
         end = time.monotonic()

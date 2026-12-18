@@ -131,14 +131,20 @@ class GemmaTests(unittest.TestCase):
             self.job.run("alm", "Listen", b"wav", [], lambda _: None, "npu", True)
 
     def test_structured_call(self):
-        self.llm.generate_json.return_value = ["preview"]
+        self.llm.generate_json.return_value = [
+            "<|tool_call>", "call", ":", "multiply", "{a:37", ",b:24}", "<tool_call|>"
+        ]
         self.llm.get_response_json.return_value = {
             "role": "assistant",
             "tool_calls": [
                 {"id": "call_0", "function": {"name": "multiply", "arguments": '{"a":37,"b":24}'}}
             ],
         }
-        result = self.job.run("tool", "37 x 24", None, [], lambda _: None)
+        previews = []
+        result = self.job.run("tool", "37 x 24", None, [], previews.append)
+        self.assertEqual(previews[:2], ["multiply", "multiply{a:37"])
+        self.assertEqual(previews[-1], "multiply{a:37,b:24}")
+        self.assertEqual(result[0], '{"tool": "multiply", "a": 37, "b": 24}')
         self.assertEqual(result[-1], "888")
         self.llm.set_tools.assert_called_once()
         self.llm.generate.assert_not_called()
