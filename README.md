@@ -1,4 +1,4 @@
-# ailia Vision / i.MX95 Demo
+# ailia Vision and LLM / i.MX95 Demo
 
 | SAM 2.1 Tiny | Grounding DINO |
 | --- | --- |
@@ -8,7 +8,8 @@
 | **ViT-B/16 INT4** | |
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | |
 
-An interactive HDMI demo comparing ailia and NXP ONNX Runtime on CPU and NPU.
+An interactive HDMI demo for vision and [on-device chat with Gemma 4](#ailia-llm--gemma-4).
+For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
 Select **SAM 2.1 Tiny**, **Grounding DINO**, **Depth Anything V2**, **YOLOX-S 320**, or **ViT-B/16 INT4** in the upper-left corner.
 SAM segments clicked objects and tracks them across five Bedroom frames; Grounding DINO detects objects described by an English prompt.
 Depth Anything V2 estimates indoor metric depth.
@@ -85,7 +86,7 @@ sh launch.sh --camera 1               # Preview camera 1; press Run to infer
 sh launch.sh --video-input /tmp/test.avi  # Diagnostic camera replay without USB hardware
 ```
 
-Use the **Image / Video / Camera** buttons above the preview:
+For the five vision models, use the **Image / Video / Camera** buttons above the preview:
 
 - **Image**: use the model's bundled image or **Open image…**.
 - **Video**: SAM 2 only. Click the target in the first Bedroom frame, then
@@ -559,5 +560,33 @@ See [NOTICE.md](NOTICE.md) for attribution and licenses.
 
 `app.py` is the shared GUI; `runtime.py` manages inference sessions and worker requests.
 Model-specific code lives in `scenes/`: `sam2.py`, `sam2_video.py`,
-`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, and `vit.py`.
+`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, `vit.py`, `chat.py` and `gemma.py`.
 `scripts/` contains model conversion and benchmark commands; `images/` contains demo inputs.
+
+## ailia LLM / Gemma 4
+
+Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
+Select **E2B** or **E4B**, **llama.cpp** (CPU) or **ailia LLM NPU**, and optionally
+enable **MTP** for speculative decoding. The first message downloads the
+required files to `models/gemma/` for offline use.
+
+- **LLM** — Chat using a preset or your own prompt.
+- **VLM** — Ask about the sample image or open your own.
+- **ALM** — Transcribe or summarize the [sample audio](audio/demo.wav) or a microphone recording.
+- **Tool Use** — Calculate, check the time or free disk space, or adjust a simulated air conditioner.
+
+### LLM benchmark
+
+Gemma 4 IT Q4_K_M on i.MX95, in tokens per second. Prefill used 256 input
+tokens. Decode used 1,000 output tokens and excludes the first token.
+
+| Runtime | MTP | E2B prefill | E2B decode | E4B prefill | E4B decode |
+| --- | --- | ---: | ---: | ---: | ---: |
+| llama.cpp | Off | 6.487 | 2.884 | 3.088 | 1.584 |
+| ailia LLM NPU | Off | 90.718 | **3.324** | 36.145 | **2.006** |
+| llama.cpp | On | 6.291 | 2.008 | 2.998 | 1.117 |
+| ailia LLM NPU | On | **94.381** | 2.430 | **37.208** | 1.515 |
+
+Each configuration ran once after warm-up with four threads and greedy sampling.
+The CPU results are from December 16, 2026, and the NPU results from December 18.
+The interactive demo uses six threads.

@@ -17,6 +17,7 @@ from runtime import BACKENDS, fit_rect, image_point
 from runtime_worker import RuntimeWorker
 from scenes import default_image, image_source, model_revision
 from scenes.depth_anything_v2_inputs import colorize
+from scenes.gemma import MODES as CHAT_MODES
 from scenes.grounding_dino_inputs import DEFAULT_PROMPT
 from ui_style import category_color, layout_metrics, stylesheet
 
@@ -71,9 +72,10 @@ def main():
     parser.add_argument(
         "--windowed", action="store_true", help="Maximized window (default)"
     )
-    parser.add_argument("--backend", choices=BACKENDS, default="ailia_npu")
+    parser.add_argument("--gemma-size", choices=("E2B", "E4B"), default="E2B")
+    parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp"), default="ailia_npu")
     parser.add_argument(
-        "--model", choices=("sam", "grounding", "depth", "yolox", "vit"), default="yolox"
+        "--model", choices=("sam", "grounding", "depth", "yolox", "vit", *CHAT_MODES), default="yolox"
     )
     parser.add_argument("--caption", default=DEFAULT_PROMPT, help="Grounding DINO detection prompt")
     parser.add_argument(
@@ -96,10 +98,18 @@ def main():
         help="Save this application window after a completed action (diagnostics)",
     )
     args = parser.parse_args()
+    if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
+        parser.error("llama.cpp requires --model llm, vlm, alm or tool")
+    if args.model in CHAT_MODES and args.backend.startswith("ort_"):
+        parser.error("Chat supports --backend llama.cpp or ailia_npu")
     if args.autoplay_bedroom:
         args.bedroom = True
     if args.model != "sam":
         args.bedroom = args.autoplay_bedroom = False
+    chat_image = args.image if args.model == "vlm" else None
+    if args.model in CHAT_MODES:
+        args.image = default_image("yolox")
+        args.camera = args.video_input = None
     if args.image is None:
         args.image = default_image(args.model)
     import gi
@@ -108,13 +118,15 @@ def main():
     gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, GLib, GLibUnix, Gtk
 
+    from scenes.chat import ChatPanel
+
     class Demo(Gtk.Window):
         def __init__(self):
-            super().__init__(title="ailia Vision Demo | i.MX95")
+            super().__init__(title="ailia AI Demo | i.MX95")
             self.set_default_size(1280, 720)
             self.connect("destroy", self.shutdown)
             self.points, self.mask, self.busy = [], None, False
-            self.model = args.model
+            self.model = "yolox" if args.model in CHAT_MODES else args.model
             self.detections = []
             self.depth = None
             self.results = {}
@@ -143,7 +155,7 @@ def main():
             self.image_path = str(args.image.resolve())
             if args.bedroom:
                 self.image_path = str(Path(__file__).parent / "images" / "bedroom" / "00000.jpg")
-            self.backend = args.backend
+            self.backend = "ailia_npu" if args.backend == "llama.cpp" else args.backend
             self.runner = RuntimeWorker(args.models)
             self.pending_jobs = []
             self.css = Gtk.CssProvider()
@@ -162,8 +174,10 @@ def main():
             self.model_selector.append("grounding", "Grounding DINO")
             self.model_selector.append("depth", "Depth Anything V2")
             self.model_selector.append("vit", "ViT-B/16 INT4")
-            self.model_selector.set_active_id(self.model)
-            self.model_selector.connect("changed", self.switch_model)
+            for key, label in CHAT_MODES.items():
+                self.model_selector.append(key, label)
+            self.model_selector.set_active_id(args.model)
+            self.model_selector.connect("changed", self.select_scene)
             heading.pack_start(self.model_selector, False, False, 0)
             self.title_label = Gtk.Label(xalign=0)
             self.title_label.set_ellipsize(3)
@@ -176,6 +190,17 @@ def main():
             )
             logo.set_tooltip_text("ailia")
             root.pack_start(heading, False, False, 0)
+            self.pages = Gtk.Stack()
+            self.pages.set_homogeneous(False)
+            root.pack_start(self.pages, True, True, 0)
+            vision = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.pages.add_named(vision, "vision")
+            self.chat = ChatPanel(
+                self, args.models, chat_image, self.snapshot if args.snapshot else None, args.gemma_size
+            )
+            if args.model in CHAT_MODES and args.backend in ("llama.cpp", "ailia_cpu"):
+                self.chat.backend.set_active_id("cpu")
+            self.pages.add_named(self.chat, "chat")
             source_bar = Gtk.Box(spacing=8)
             self.mode_buttons = {}
             for mode, label in (("image", "Image"), ("video", "Video"), ("camera", "Camera")):
@@ -190,10 +215,10 @@ def main():
             self.source_button = Gtk.Button(label="Open image…")
             self.source_button.connect("clicked", self.choose_source)
             source_bar.pack_end(self.source_button, False, False, 0)
-            root.pack_start(source_bar, False, False, 0)
+            vision.pack_start(source_bar, False, False, 0)
             body = Gtk.Box(spacing=18)
             self.body = body
-            root.pack_start(body, True, True, 0)
+            vision.pack_start(body, True, True, 0)
             self.canvas = Gtk.DrawingArea()
             self.canvas.set_size_request(320, 180)
             self.canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -315,7 +340,7 @@ def main():
             self.table_scroll = Gtk.ScrolledWindow()
             self.table_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
             self.table_scroll.add(grid)
-            root.pack_start(self.table_scroll, False, False, 0)
+            vision.pack_start(self.table_scroll, False, False, 0)
             self.compare_button = Gtk.Button(label="Compare all 4")
             self.compare_button.set_valign(Gtk.Align.CENTER)
             self.compare_button.connect("clicked", self.benchmark)
@@ -373,7 +398,7 @@ def main():
             footer.pack_start(footer_text, True, True, 0)
             logo.set_valign(Gtk.Align.END)
             footer.pack_end(logo, False, False, 0)
-            root.pack_end(footer, False, False, 0)
+            vision.pack_end(footer, False, False, 0)
             footer_text.pack_start(history_box, False, False, 0)
             try:
                 for record in load_history(self.history_path):
@@ -395,7 +420,9 @@ def main():
             self.maximize()
             GLib.timeout_add(30, self.poll)
             GLib.timeout_add(30, self.poll_capture)
-            if self.input_mode == "camera":
+            if args.model in CHAT_MODES:
+                self.select_scene(self.model_selector)
+            elif self.input_mode == "camera":
                 self.start_camera()
             elif self.autoplay_pending:
                 self.submit("prepare")
@@ -848,6 +875,23 @@ def main():
             )
             self.resize_layout(self, self.get_allocation())
 
+        def select_scene(self, selector):
+            key = selector.get_active_id()
+            chat = key in CHAT_MODES
+            self.compare_button.set_visible(not chat)
+            if chat:
+                self.stop_capture()
+                self.runner.close()
+                self.pending_jobs.clear()
+                self.busy = False
+                self.pages.set_visible_child_name("chat")
+                self.title_label.set_text("Gemma 4  /  i.MX95")
+                self.chat.select(key)
+            else:
+                self.chat.close()
+                self.pages.set_visible_child_name("vision")
+                self.switch_model(selector)
+
         def switch_model(self, selector):
             self.after_live = None
             self.stop_capture()
@@ -1130,6 +1174,7 @@ def main():
 
         def shutdown(self, *_):
             self.closing = True
+            self.chat.close()
             if self.capture is not None:
                 self.capture.close()
             self.runner.close()

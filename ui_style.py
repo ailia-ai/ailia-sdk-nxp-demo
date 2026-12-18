@@ -47,5 +47,8 @@ def stylesheet(font, touch):
         headerbar label, headerbar label:backdrop,
         .titlebar label, .titlebar label:backdrop {{ color: #000000; }}
         .input-mode:checked, .primary {{ background-color: #b9dce9; color: #10212e; }}
+        .question, .reply {{ color: #14202b; padding: 12px 18px; }}
+        .question {{ background-color: #d2f0c8; border-radius: 16px 16px 3px 16px; }}
+        .reply {{ background-color: #e9e9ee; border-radius: 16px 16px 16px 3px; }}
         .muted {{ color: #afc0cc; font-size: {max(12, round(font * 0.65))}px; }}
     """.encode()

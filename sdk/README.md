@@ -27,7 +27,7 @@ Source-file hashes are recorded in the model manifests.
 The bundled integer models require this runtime; replace models and library
 together. Dedicated static-QDQ MatMul/Conv NPU pattern recognition was removed.
 This is not the public pip SDK binary. See `../NOTICE.md` and the SDK terms
-in `../licenses/`. No license key, Python binding or Neutron driver is bundled here.
+in `../licenses/`. No license key, ailia vision Python binding or Neutron driver is bundled here.
 
 Built/tested on NXP i.MX Distro 6.18-wrynose. Required ELF symbol versions
 include GLIBC_2.43, GLIBCXX_3.4.32 and CXXABI_1.3.15. Older BSP images require
@@ -56,3 +56,20 @@ The public pip version does not provide the NXP NPU backend.
 Run these commands on the i.MX95, with the demo stopped. The copy only
 replaces `libailia.so`; other pip-installed files are left untouched.
 Do not commit a license file or a copied entire Python environment.
+
+## ailia LLM
+
+The Gemma scenes use the standard ailia LLM Python binding (`ailia_llm.py`)
+and `linux/arm64-v8a/libailia_llm.so`. Keep `libailia_llm_neutron.so` next
+to the main library for the Neutron backend. The CPU backend uses llama.cpp.
+Both backends support streaming, MTP, images, audio and tool calls through the same API.
+The GGUF downloads are pinned in `models/gemma_manifest.json`.
+
+The Python binding is from `ailia-llm` revision `693138b4`. The ARM64 core and Neutron
+plug-in are the binaries benchmarked at `ailia-llm` revision `1aa1e1a0` on the
+`nxp` branch. They support mixed text and media prefill for Gemma 4 E2B and E4B.
+The plug-in reserves space for MTP assistant weights and groups attention
+heads when verifying four tokens.
+Update both libraries together to process up to 256 tokens in each block.
+The Neutron plug-in includes the Gemma 4 audio and vision encoders. The ARM64 core was built on
+i.MX95 with the CPU and Neutron backends and statically linked llama.cpp.
