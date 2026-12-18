@@ -21,7 +21,7 @@ ViT classifies images into ImageNet categories and displays the top five results
 - i.MX95, HDMI display, and mouse
 - NXP i.MX Distro `6.18-wrynose` (Linux ARM64, Weston/Wayland)
 - Python 3, NumPy, OpenCV, GTK3, PyGObject, and Cairo
-- ailia Python package `1.7.0.0` and a valid ailia license
+- `ailia==1.7.0.0`, `ailia-llm==1.5.3`, and a valid ailia license
 - NXP ONNX Runtime `1.24.3` and the Neutron driver supplied with the BSP
 
 The bundled SDK targets this BSP (`GLIBC_2.43`, `GLIBCXX_3.4.32`, and `CXXABI_1.3.15`).
@@ -37,12 +37,11 @@ cd ailia-sdk-nxp-demo
 sha256sum -c SHA256SUMS
 python3 scripts/download_models.py
 
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3
 python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
-ailia SDK 1.7 (public release) does not support the NXP NPU. The commands above install the bundled ailia SDK 1.7 (NXP NPU-enabled version) in its place.
-Stop running applications before replacing the library.
+Stop the demo before updating. Both Python bindings come from pip. The copy script installs the bundled NPU libraries into the two packages.
 
 The bundled runtime selects NPU execution from operator types, shapes and
 available memory. No NPU tuning environment variables or per-model switches
@@ -56,11 +55,11 @@ under [`calibration/`](calibration/). Benchmark tables are maintained here;
 generated timing logs are not tracked. Each table identifies its measured runtime
 revision; results from earlier revisions are retained until remeasured.
 
-To save the pip-provided binary, run this before replacing it:
+To save both original pip libraries, run this before the NPU installation:
 
 ```sh
 python3 scripts/copy_sdk.py --export-pip --package-dir ./python/ailia
-# Saved to: sdk/from-pip/linux/arm64-v8a/libailia.so
+# Saved to: sdk/from-pip/linux/arm64-v8a/
 ```
 
 ### License

@@ -1,7 +1,5 @@
 [tool.ruff]
 target-version = "py310"
-# Keep the distributed SDK binding identical to the upstream package.
-extend-exclude = ["sdk/ailia_llm.py"]
 line-length = 100
 
 [tool.ruff.lint]

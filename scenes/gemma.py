@@ -127,7 +127,7 @@ def tool_preview(text):
 
 
 def tool_response(llm):
-    from sdk.ailia_llm import AILIA_LLM_STATUS_INVALID_STATE, AiliaLLMError
+    from ailia_llm import AILIA_LLM_STATUS_INVALID_STATE, AiliaLLMError
 
     try:
         response = llm.get_response_json()
@@ -236,7 +236,7 @@ class Generation:
         if self.config == config:
             return self.llm
         self.close()
-        from sdk.ailia_llm import AiliaLLM
+        from ailia_llm import AiliaLLM
 
         name = {"npu": "Neutron", "cpu": "CPU"}[backend]
         devices = AiliaLLM.get_backend_list()

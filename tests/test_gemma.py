@@ -61,7 +61,7 @@ class GemmaTests(unittest.TestCase):
         self.llm.generated_token_count.return_value = 2
         self.llm.context_full.return_value = False
         self.llm.generate.return_value = ["Hello ", "猫"]
-        module = patch.dict("sys.modules", {"sdk.ailia_llm": self.sdk})
+        module = patch.dict("sys.modules", {"ailia_llm": self.sdk})
         module.start()
         self.addCleanup(module.stop)
         self.job.model = lambda name: name
