@@ -29,7 +29,7 @@ class ChatPanel(Gtk.Box):
         self.backend.append("cpu", "llama.cpp")
         self.backend.set_active(0)
         self.mtp = Gtk.CheckButton(label="MTP")
-        self.mtp.set_active(True)
+        self.mtp.set_active(False)
         self.open_button = Gtk.Button(label="Open image…")
         self.open_button.connect("clicked", self.choose_image)
         self.ac = Gtk.Label(xalign=0)

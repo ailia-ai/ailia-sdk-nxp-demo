@@ -268,7 +268,7 @@ class Generation:
         self.llm, self.config = llm, config
         return llm
 
-    def run(self, mode, prompt, media, history, update, backend="npu", mtp=True):
+    def run(self, mode, prompt, media, history, update, backend="npu", mtp=False):
         self.check()
         start = time.monotonic()
         reused = self.config == (self.variant, mode, backend, mtp)

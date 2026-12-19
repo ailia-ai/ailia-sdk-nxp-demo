@@ -96,7 +96,7 @@ class GemmaTests(unittest.TestCase):
         self.job.run("llm", "Again", None, [pair], output.append)
         self.llm.open.assert_called_once_with("text", n_ctx=8192)
         self.llm.set_backend.assert_called_once_with(2)
-        self.llm.open_mtp_model.assert_called_once_with("assistant", 3)
+        self.llm.open_mtp_model.assert_not_called()
         self.assertEqual(self.llm.generate.call_args.args[0][:2], list(pair))
         self.job.close()
         self.llm.close.assert_called_once()
@@ -116,8 +116,8 @@ class GemmaTests(unittest.TestCase):
 
     def test_audio_once_after_first_question(self):
         self.llm.get_multimodal_capabilities.return_value = {"audio": True}
-        _, _, pair, _ = self.job.run("alm", "Listen", b"wav", [], lambda _: None, "cpu")
-        self.job.run("alm", "Repeat", b"wav", [pair], lambda _: None, "cpu")
+        _, _, pair, _ = self.job.run("alm", "Listen", b"wav", [], lambda _: None, "cpu", mtp=True)
+        self.job.run("alm", "Repeat", b"wav", [pair], lambda _: None, "cpu", mtp=True)
         messages = self.llm.generate.call_args.args[0]
         self.assertEqual(messages[0]["content"], "Listen\n<__media__>")
         self.assertEqual(messages[0]["media_data"], [{"media_type": "audio", "data": b"wav"}])

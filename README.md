@@ -565,8 +565,9 @@ Model-specific code lives in `scenes/`: `sam2.py`, `sam2_video.py`,
 ## ailia LLM / Gemma 4
 
 Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
-Select **E2B** or **E4B**, **llama.cpp** (CPU) or **ailia LLM NPU**, and optionally
-enable **MTP** for speculative decoding. The first message downloads the
+Select **E2B** or **E4B** and choose **llama.cpp** (CPU) or **ailia LLM NPU**.
+**MTP** is off by default. Enable it to try speculative decoding.
+The first message downloads the
 required files to `models/gemma/` for offline use.
 
 - **LLM** — Chat using a preset or your own prompt.
