@@ -572,6 +572,23 @@ The first run downloads the selected weights and Silero VAD to `models/whisper/`
 
 Select a language or use **Auto**. Enable **Diarization** for speaker labels. The waveform and partial transcript update during recognition. The final transcript includes timestamps. Processing time excludes downloads, model loading and idle time between audio chunks.
 
+### Whisper benchmark
+
+The standard ailia Speech benchmark on i.MX95 used a 39.743-second Japanese recording (`ax.wav`).
+Large V3 Turbo transcribed it in **23.727 seconds** on the Neutron NPU.
+
+| Model | ailia SDK CPU (s) | Neutron NPU (s) | Speedup |
+| --- | ---: | ---: | ---: |
+| Tiny | 24.506 | **2.614** | 9.37× |
+| Base | 48.927 | **4.296** | 11.39× |
+| Small | 149.467 | **10.793** | 13.85× |
+| Medium | 259.049 | **31.479** | 8.23× |
+| Large V3 Turbo | 198.228 | **23.727** | 8.35× |
+
+Times are averages of three runs after one warm-up with automatic language detection,
+greedy decoding, VAD off and diarization off. Timing covers only `ailiaSpeechTranscribe`
+and excludes model loading and audio input. Measurements used ailia Speech revision `c10b3038`.
+
 ## ailia LLM / Gemma 4
 
 Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
