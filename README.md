@@ -577,17 +577,19 @@ Select a language or use **Auto**. Enable **Diarization** for speaker labels. Th
 The standard ailia Speech benchmark on i.MX95 used a 39.743-second Japanese recording (`ax.wav`).
 Large V3 Turbo transcribed it in **23.727 seconds** on the Neutron NPU.
 
-| Model | ailia SDK CPU (s) | Neutron NPU (s) | Speedup |
-| --- | ---: | ---: | ---: |
-| Tiny | 24.506 | **2.614** | 9.37× |
-| Base | 48.927 | **4.296** | 11.39× |
-| Small | 149.467 | **10.793** | 13.85× |
-| Medium | 259.049 | **31.479** | 8.23× |
-| Large V3 Turbo | 198.228 | **23.727** | 8.35× |
+| Model | NXP ORT CPU (s) | ailia SDK CPU (s) | Neutron NPU (s) | NPU speedup vs. ailia SDK CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Tiny | 36.899 | 24.506 | **2.614** | 9.37× |
+| Base | 84.207 | 48.927 | **4.296** | 11.39× |
+| Small | 324.350 | 149.467 | **10.793** | 13.85× |
+| Medium | 1264.431 | 259.049 | **31.479** | 8.23× |
+| Large V3 Turbo | 436.995 | 198.228 | **23.727** | 8.35× |
 
 Times are averages of three runs after one warm-up with automatic language detection,
-greedy decoding, VAD off and diarization off. Timing covers only `ailiaSpeechTranscribe`
-and excludes model loading and audio input. Measurements used ailia Speech revision `c10b3038`.
+VAD off and diarization off. Both benchmarks exclude model loading and WAV file I/O.
+
+- ailia Speech (`c10b3038`) measures `ailiaSpeechTranscribe` with greedy decoding.
+- NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) reports total prediction time with `--onnx --ailia_audio -b`, including mel preprocessing and Python decoding. Medium and Large V3 Turbo also use `--fp16`. Tiny, Base and Small use the sample's default ORT exports (`.opt` encoder and `.opt2` decoder), while ailia uses `.opt3`.
 
 ## ailia LLM / Gemma 4
 
