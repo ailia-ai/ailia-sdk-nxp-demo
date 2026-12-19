@@ -1,4 +1,4 @@
-"""Bounded, in-memory WAV input for the Gemma audio scene."""
+"""Bounded, in-memory WAV input for Gemma and Whisper."""
 
 import io
 import os
@@ -36,9 +36,15 @@ def encode(pcm):
 
 
 def samples(data):
-    with wave.open(io.BytesIO(data)) as wav:
+    return read_pcm(io.BytesIO(data))
+
+
+def read_pcm(stream, *, strict=False):
+    with wave.open(stream) as wav:
         if wav.getsampwidth() != 2 or wav.getnchannels() != 1 or wav.getframerate() != RATE:
             raise ValueError("Use a 16 kHz, 16-bit mono WAV.")
+        if strict and not 0 < wav.getnframes() <= RATE * SECONDS:
+            raise ValueError(f"Choose a WAV file up to {SECONDS} seconds long.")
         return wav.readframes(RATE * SECONDS)
 
 
@@ -92,3 +98,16 @@ class Recorder:
                 self.process.kill()
                 self.process.wait()
         self.process.stdout.close()
+
+
+def draw(widget, cr, pcm):
+    width, height = widget.get_allocated_width(), widget.get_allocated_height()
+    bars = peaks(pcm, max(1, width // 3))
+    cr.set_source_rgb(0.04, 0.52, 0.60)
+    cr.set_line_width(2)
+    for i, peak in enumerate(bars):
+        x = (i + 0.5) * width / len(bars)
+        amplitude = max(1, peak * height / 2)
+        cr.move_to(x, height / 2 - amplitude)
+        cr.line_to(x, height / 2 + amplitude)
+    cr.stroke()

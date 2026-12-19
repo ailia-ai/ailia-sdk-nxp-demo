@@ -69,13 +69,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", type=Path, default=Path(__file__).parent / "models")
     parser.add_argument("--image", type=Path)
-    parser.add_argument(
-        "--windowed", action="store_true", help="Maximized window (default)"
-    )
+    parser.add_argument("--windowed", action="store_true", help="Maximized window (default)")
     parser.add_argument("--gemma-size", choices=("E2B", "E4B"), default="E2B")
     parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp"), default="ailia_npu")
     parser.add_argument(
-        "--model", choices=("sam", "grounding", "depth", "yolox", "vit", *CHAT_MODES), default="yolox"
+        "--model",
+        choices=("sam", "grounding", "depth", "yolox", "vit", "speech", *CHAT_MODES),
+        default="yolox",
     )
     parser.add_argument("--caption", default=DEFAULT_PROMPT, help="Grounding DINO detection prompt")
     parser.add_argument(
@@ -100,6 +100,9 @@ def main():
     args = parser.parse_args()
     if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
         parser.error("llama.cpp requires --model llm, vlm, alm or tool")
+    speech = args.model == "speech"
+    if speech and args.backend.startswith("ort_"):
+        parser.error("Speech2Text supports --backend ailia_cpu or ailia_npu")
     if args.model in CHAT_MODES and args.backend.startswith("ort_"):
         parser.error("Chat supports --backend llama.cpp or ailia_npu")
     if args.autoplay_bedroom:
@@ -107,7 +110,7 @@ def main():
     if args.model != "sam":
         args.bedroom = args.autoplay_bedroom = False
     chat_image = args.image if args.model == "vlm" else None
-    if args.model in CHAT_MODES:
+    if speech or args.model in CHAT_MODES:
         args.image = default_image("yolox")
         args.camera = args.video_input = None
     if args.image is None:
@@ -119,6 +122,7 @@ def main():
     from gi.repository import Gdk, GdkPixbuf, GLib, GLibUnix, Gtk
 
     from scenes.chat import ChatPanel
+    from scenes.speech_panel import SpeechPanel
 
     class Demo(Gtk.Window):
         def __init__(self):
@@ -126,7 +130,7 @@ def main():
             self.set_default_size(1280, 720)
             self.connect("destroy", self.shutdown)
             self.points, self.mask, self.busy = [], None, False
-            self.model = "yolox" if args.model in CHAT_MODES else args.model
+            self.model = "yolox" if speech or args.model in CHAT_MODES else args.model
             self.detections = []
             self.depth = None
             self.results = {}
@@ -174,6 +178,7 @@ def main():
             self.model_selector.append("grounding", "Grounding DINO")
             self.model_selector.append("depth", "Depth Anything V2")
             self.model_selector.append("vit", "ViT-B/16 INT4")
+            self.model_selector.append("speech", "Speech2Text")
             for key, label in CHAT_MODES.items():
                 self.model_selector.append(key, label)
             self.model_selector.set_active_id(args.model)
@@ -196,11 +201,19 @@ def main():
             vision = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             self.pages.add_named(vision, "vision")
             self.chat = ChatPanel(
-                self, args.models, chat_image, self.snapshot if args.snapshot else None, args.gemma_size
+                self,
+                args.models,
+                chat_image,
+                self.snapshot if args.snapshot else None,
+                args.gemma_size,
             )
             if args.model in CHAT_MODES and args.backend in ("llama.cpp", "ailia_cpu"):
                 self.chat.backend.set_active_id("cpu")
             self.pages.add_named(self.chat, "chat")
+            self.speech = SpeechPanel(self, args.models, self.snapshot if args.snapshot else None)
+            if speech and args.backend == "ailia_cpu":
+                self.speech.backend.set_active_id("neon")
+            self.pages.add_named(self.speech, "speech")
             source_bar = Gtk.Box(spacing=8)
             self.mode_buttons = {}
             for mode, label in (("image", "Image"), ("video", "Video"), ("camera", "Camera")):
@@ -251,7 +264,10 @@ def main():
             self.prompt_presets = Gtk.ComboBoxText()
             for caption, label in (
                 ("", "Custom prompt"),
-                ("person. chair. suit. glasses. hair.", "People: person, chair, suit, glasses, hair"),
+                (
+                    "person. chair. suit. glasses. hair.",
+                    "People: person, chair, suit, glasses, hair",
+                ),
                 ("person.", "Person only"),
                 ("car. bus. truck. bicycle. motorcycle.", "Vehicles"),
                 ("chair. table. sofa. laptop. bottle.", "Indoor objects"),
@@ -420,7 +436,7 @@ def main():
             self.maximize()
             GLib.timeout_add(30, self.poll)
             GLib.timeout_add(30, self.poll_capture)
-            if args.model in CHAT_MODES:
+            if speech or args.model in CHAT_MODES:
                 self.select_scene(self.model_selector)
             elif self.input_mode == "camera":
                 self.start_camera()
@@ -878,17 +894,24 @@ def main():
         def select_scene(self, selector):
             key = selector.get_active_id()
             chat = key in CHAT_MODES
-            self.compare_button.set_visible(not chat)
-            if chat:
+            if not chat:
+                self.chat.close()
+            if key != "speech":
+                self.speech.close()
+            self.compare_button.set_visible(not chat and key != "speech")
+            if chat or key == "speech":
                 self.stop_capture()
                 self.runner.close()
                 self.pending_jobs.clear()
                 self.busy = False
+                if key == "speech":
+                    self.pages.set_visible_child_name("speech")
+                    self.title_label.set_text("Whisper  /  i.MX95")
+                    return
                 self.pages.set_visible_child_name("chat")
                 self.title_label.set_text("Gemma 4  /  i.MX95")
                 self.chat.select(key)
             else:
-                self.chat.close()
                 self.pages.set_visible_child_name("vision")
                 self.switch_model(selector)
 
@@ -1174,6 +1197,7 @@ def main():
 
         def shutdown(self, *_):
             self.closing = True
+            self.speech.close()
             self.chat.close()
             if self.capture is not None:
                 self.capture.close()

@@ -37,7 +37,7 @@ Unneeded symbols have been stripped from this distribution copy.
 With the demo stopped, run these commands from the repository root on the i.MX95:
 
 ```sh
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-tokenizer==1.7.0
 python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
@@ -49,8 +49,15 @@ python3 scripts/copy_sdk.py --export-pip --package-dir ./python/ailia
 ```
 
 The installer replaces `libailia.so` in `ailia` and `libailia_llm.so` in `ailia_llm`.
-It adds `libailia_llm_neutron.so` alongside the latter. Both Python bindings stay unchanged.
+It adds `libailia_llm_neutron.so` alongside the latter. The Python bindings stay unchanged.
 For a virtual environment, omit `--package-dir` and use that environment's Python.
+
+## ailia Speech
+
+The installer also replaces `libailia_speech.so` in `ailia_speech`.
+The ARM64 library includes the i.MX95 model loading optimizations from `ailia-speech` revision `9304fbfd`.
+Whisper uses the highest SDK environment ID plus one for Neutron and plus two for NEON.
+The standard SDK CPU option uses environment 0.
 
 ## ailia LLM
 
