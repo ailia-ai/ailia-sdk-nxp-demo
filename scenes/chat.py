@@ -142,16 +142,7 @@ class ChatPanel(Gtk.Box):
 
     def draw_audio(self, widget, cr):
         pcm = self.recorder.pcm if self.recorder else audio.samples(self.wav) if self.wav else b""
-        width, height = widget.get_allocated_width(), widget.get_allocated_height()
-        bars = audio.peaks(pcm, max(1, width // 3))
-        cr.set_source_rgb(0.04, 0.52, 0.60)
-        cr.set_line_width(2)
-        for i, peak in enumerate(bars):
-            x = (i + 0.5) * width / len(bars)
-            amplitude = max(1, peak * height / 2)
-            cr.move_to(x, height / 2 - amplitude)
-            cr.line_to(x, height / 2 + amplitude)
-        cr.stroke()
+        audio.draw(widget, cr, pcm)
 
     def toggle_record(self, *_):
         if self.recorder:

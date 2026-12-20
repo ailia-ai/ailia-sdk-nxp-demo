@@ -1,0 +1,258 @@
+"""GTK Speech2Text scene with a live microphone or a short WAV recording."""
+
+import multiprocessing
+from pathlib import Path
+
+from gi.repository import GLib, Gtk
+
+from scenes import audio, speech
+
+
+def choice(items):
+    box = Gtk.ComboBoxText()
+    for key, label in items.items():
+        box.append(key, label)
+    box.set_active(0)
+    return box
+
+
+class SpeechPanel(Gtk.Box):
+    def __init__(self, window, models, snapshot):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.window, self.folder, self.snapshot = window, models / "whisper", snapshot
+        self.process = self.recorder = self.timer = None
+        self.path = audio.SAMPLE
+        self.wav = audio.read_pcm(str(self.path))
+        self.model = choice(speech.MODELS)
+        self.model.set_active_id("turbo")
+        self.backend = choice({"npu": "Neutron NPU", "neon": "NEON CPU", "sdk": "ailia SDK CPU"})
+        self.language = choice(
+            {
+                "auto": "Auto",
+                "ja": "Japanese",
+                "en": "English",
+                "zh": "Chinese",
+                "ko": "Korean",
+                "fr": "French",
+                "de": "German",
+                "es": "Spanish",
+            }
+        )
+        self.speakers = Gtk.CheckButton(label="Diarization")
+        self.settings = Gtk.Box(spacing=12)
+        for item in (self.model, self.backend, self.language, self.speakers):
+            self.settings.pack_start(item, True, True, 0)
+        self.pack_start(self.settings, False, False, 0)
+        self.source = choice({"wav": "WAV file", "mic": "Microphone"})
+        self.browse = Gtk.Button(label="Open WAV…")
+        self.browse.connect("clicked", self.choose)
+        self.filename = Gtk.Label(xalign=0)
+        self.filename.set_ellipsize(3)
+        self.action = Gtk.Button(label="Transcribe")
+        self.action.get_style_context().add_class("primary")
+        self.action.connect("clicked", self.run)
+        self.inputs = Gtk.Box(spacing=12)
+        for item in (self.source, self.browse, self.filename, self.action):
+            self.inputs.pack_start(item, item == self.filename, item == self.filename, 0)
+        self.pack_start(self.inputs, False, False, 0)
+        self.wave = Gtk.DrawingArea()
+        self.wave.set_size_request(-1, 96)
+        self.wave.connect("draw", lambda w, cr: audio.draw(w, cr, self.pcm))
+        self.pack_start(self.wave, False, False, 0)
+        heading = Gtk.Box(spacing=12)
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_ellipsize(3)
+        self.timing = Gtk.Label()
+        heading.pack_start(self.status, True, True, 0)
+        heading.pack_end(self.timing, False, False, 0)
+        self.pack_start(heading, False, False, 0)
+        self.result = Gtk.Label(xalign=0, yalign=0)
+        self.result.set_line_wrap(True)
+        self.result.set_line_wrap_mode(2)
+        self.result.set_selectable(True)
+        self.result.get_style_context().add_class("reply")
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(self.result)
+        self.pack_start(scroll, True, True, 0)
+        for item in (self.model, self.backend, self.language, self.source):
+            item.connect("changed", self.reset)
+        self.speakers.connect("toggled", self.reset)
+        self.reset()
+
+    @property
+    def live(self):
+        return self.source.get_active_id() == "mic"
+
+    def choose(self, *_):
+        dialog = Gtk.FileChooserDialog(
+            title="Open WAV", transient_for=self.window, action=Gtk.FileChooserAction.OPEN
+        )
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.OK)
+        try:
+            if dialog.run() == Gtk.ResponseType.OK:
+                path = Path(dialog.get_filename())
+                self.wav = self.pcm = audio.read_pcm(str(path), strict=True)
+                self.path = path
+                self.clear()
+        except Exception as exc:
+            self.status.set_text(str(exc) or "Invalid WAV file")
+        finally:
+            dialog.destroy()
+
+    def reset(self, *_):
+        self.close()
+        self.pcm = b"" if self.live else self.wav
+        self.clear()
+
+    def clear(self):
+        self.filename.set_text(
+            "Up to 30 s"
+            if self.live
+            else f"{self.path.name}   {len(self.pcm) / (2 * audio.RATE):.1f} s"
+        )
+        self.wave.queue_draw()
+        self.result.set_text("")
+        self.status.set_text("Ready")
+        self.status.set_tooltip_text(None)
+        self.timing.set_text("")
+        self.idle()
+
+    def idle(self):
+        self.settings.set_sensitive(True)
+        self.source.set_sensitive(True)
+        self.browse.set_sensitive(not self.live)
+        self.action.set_label("Record" if self.live else "Transcribe")
+        self.action.set_sensitive(True)
+
+    def run(self, *_):
+        try:
+            if self.recorder:
+                self.capture(stop=True)
+                return
+            if self.timer:
+                self.close()
+                self.status.set_text("Cancelled")
+                return
+            self.clear()
+            self.lines = []
+            self.settings.set_sensitive(False)
+            self.source.set_sensitive(False)
+            self.browse.set_sensitive(False)
+            self.action.set_label("Cancel")
+            self.timer = GLib.timeout_add(40, self.poll)
+            if self.process:
+                self.start()
+                return
+            self.status.set_text("Loading…")
+            ctx = multiprocessing.get_context("spawn")
+            self.events, writer = ctx.Pipe(duplex=False)
+            self.requests = ctx.Queue()
+            config = (
+                self.folder,
+                self.model.get_active_id(),
+                self.backend.get_active_id(),
+                self.live,
+                self.speakers.get_active(),
+            )
+            self.process = ctx.Process(
+                target=speech.worker, args=(config, self.requests, writer), daemon=True
+            )
+            self.process.start()
+            writer.close()
+        except Exception as exc:
+            self.fail(exc)
+
+    def start(self):
+        if self.live:
+            self.recorder = audio.Recorder()
+            self.pcm = self.recorder.pcm
+            self.sent = 0
+            self.status.set_text("Recording…")
+            self.action.set_label("Stop")
+        else:
+            self.submit(self.pcm, True)
+
+    def submit(self, pcm, complete):
+        if not pcm:
+            raise ValueError("No audio captured")
+        if complete:
+            self.status.set_text("Transcribing…")
+            self.action.set_label("Cancel")
+        language = self.language.get_active_id()
+        self.requests.put((bytes(pcm), complete, None if language == "auto" else language))
+
+    def capture(self, stop=False):
+        recording = self.recorder.poll() and not stop
+        self.wave.queue_draw()
+        end = len(self.pcm) // 2 * 2
+        self.filename.set_text(f"{end / (2 * audio.RATE):.1f} / 30 s")
+        if recording:
+            # Keep a final sample for FinalizeInputData even on an exact chunk boundary.
+            while end - self.sent > audio.RATE * 2:
+                self.submit(self.pcm[self.sent : self.sent + audio.RATE * 2], False)
+                self.sent += audio.RATE * 2
+        else:
+            self.recorder.close()
+            self.recorder = None
+            self.submit(self.pcm[self.sent : end], True)
+
+    def poll(self):
+        try:
+            if self.recorder:
+                self.capture()
+            while self.events.poll():
+                kind, value = self.events.recv()
+                if kind == "error":
+                    raise RuntimeError(value)
+                if kind == "ready":
+                    self.start()
+                elif kind == "status":
+                    self.status.set_text(value)
+                elif kind == "preview":
+                    self.result.set_text("\n".join([*self.lines, value]))
+                elif kind == "segment":
+                    self.lines.append(value)
+                    self.result.set_text("\n".join(self.lines))
+                elif kind == "done":
+                    self.result.set_text("\n".join(self.lines) or "No speech detected")
+                    self.status.set_text("Transcript")
+                    self.timing.set_text(f"{value:,} ms")
+                    self.timer = None
+                    self.idle()
+                    if self.snapshot:
+                        GLib.timeout_add(300, self.snapshot)
+                    return False
+        except Exception as exc:
+            self.timer = None
+            self.fail(exc)
+            return False
+        return True
+
+    def fail(self, exc):
+        self.close()
+        self.status.set_text(str(exc) or "Speech worker stopped unexpectedly")
+        self.status.set_tooltip_text(self.status.get_text())
+
+    def close(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = None
+        if self.recorder:
+            self.recorder.close()
+            self.recorder = None
+        if self.process:
+            self.requests.put(None)
+            self.requests.cancel_join_thread()
+            self.requests.close()
+            if self.process.pid:
+                self.process.join(0.15)
+                if self.process.is_alive():
+                    self.process.terminate()
+                    self.process.join(0.3)
+                    if self.process.is_alive():
+                        self.process.kill()
+                        self.process.join()
+            self.events.close()
+            self.process = None
+        self.idle()
