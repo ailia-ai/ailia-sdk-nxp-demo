@@ -1,14 +1,14 @@
-# ailia Vision and LLM / i.MX95 Demo
+# ailia Vision, Speech and LLM / i.MX95 Demo
 
 | SAM 2.1 Tiny | Grounding DINO |
 | --- | --- |
 | ![SAM 2.1 Tiny segmentation](screenshot/sam2.png) | ![Grounding DINO detection](screenshot/grounding-dino.png) |
 | **Depth Anything V2** | **YOLOX-S 320** |
 | ![Depth Anything V2 metric depth](screenshot/depth-anything-v2.png) | ![YOLOX-S 320 detection](screenshot/yolox.png) |
-| **ViT-B/16 INT4** | |
-| ![ViT-B/16 INT4 classification](screenshot/vit.png) | |
+| **ViT-B/16 INT4** | **Whisper** |
+| ![ViT-B/16 INT4 classification](screenshot/vit.png) | ![Whisper speech recognition](screenshot/speech.png) |
 
-An interactive HDMI demo for vision and [on-device chat with Gemma 4](#ailia-llm--gemma-4).
+An interactive HDMI demo for vision, [speech recognition](#ailia-speech--whisper) and [on-device chat with Gemma 4](#ailia-llm--gemma-4).
 For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
 Select **SAM 2.1 Tiny**, **Grounding DINO**, **Depth Anything V2**, **YOLOX-S 320**, or **ViT-B/16 INT4** in the upper-left corner.
 SAM segments clicked objects and tracks them across five Bedroom frames; Grounding DINO detects objects described by an English prompt.
@@ -21,7 +21,7 @@ ViT classifies images into ImageNet categories and displays the top five results
 - i.MX95, HDMI display, and mouse
 - NXP i.MX Distro `6.18-wrynose` (Linux ARM64, Weston/Wayland)
 - Python 3, NumPy, OpenCV, GTK3, PyGObject, and Cairo
-- `ailia==1.7.0.0`, `ailia-llm==1.5.3`, and a valid ailia license
+- `ailia==1.7.0.0`, `ailia-llm==1.5.3`, `ailia-speech==1.6.1`, `ailia-tokenizer==1.7.0`, and a valid ailia license
 - NXP ONNX Runtime `1.24.3` and the Neutron driver supplied with the BSP
 
 The bundled SDK targets this BSP (`GLIBC_2.43`, `GLIBCXX_3.4.32`, and `CXXABI_1.3.15`).
@@ -37,11 +37,11 @@ cd ailia-sdk-nxp-demo
 sha256sum -c SHA256SUMS
 python3 scripts/download_models.py
 
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-tokenizer==1.7.0
 python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
-Stop the demo before updating. Both Python bindings come from pip. The copy script installs the bundled NPU libraries into the two packages.
+Stop the demo before updating. The Python bindings come from pip. The copy script installs the bundled NPU libraries into the corresponding packages.
 
 The bundled runtime selects NPU execution from operator types, shapes and
 available memory. No NPU tuning environment variables or per-model switches
@@ -55,7 +55,7 @@ under [`calibration/`](calibration/). Benchmark tables are maintained here;
 generated timing logs are not tracked. Each table identifies its measured runtime
 revision; results from earlier revisions are retained until remeasured.
 
-To save both original pip libraries, run this before the NPU installation:
+To save the original pip libraries, run this before the NPU installation:
 
 ```sh
 python3 scripts/copy_sdk.py --export-pip --package-dir ./python/ailia
@@ -559,8 +559,37 @@ See [NOTICE.md](NOTICE.md) for attribution and licenses.
 
 `app.py` is the shared GUI; `runtime.py` manages inference sessions and worker requests.
 Model-specific code lives in `scenes/`: `sam2.py`, `sam2_video.py`,
-`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, `vit.py`, `chat.py` and `gemma.py`.
+`grounding_dino.py`, `depth_anything_v2.py`, `yolox.py`, `vit.py`, `speech.py`, `speech_panel.py`, `chat.py` and `gemma.py`.
 `scripts/` contains model conversion and benchmark commands; `images/` contains demo inputs.
+
+## ailia Speech / Whisper
+
+Choose **Speech2Text** or run `sh launch.sh --model speech`. The default is **Large V3 Turbo** on **Neutron NPU**. You can also select Tiny, Base, Small, Medium, Large or Large V3 and switch to **NEON CPU** or **ailia SDK CPU**.
+The first run downloads the selected weights and Silero VAD to `models/whisper/`. Large needs about 13 GB of free storage and Large V3 needs 6.5 GB.
+
+- **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV up to 30 seconds long.
+- **Microphone** — Press **Record** and then **Stop**. Recording ends automatically after 30 seconds. A USB microphone and `arecord` are required.
+
+Select a language or use **Auto**. Enable **Diarization** for speaker labels. The waveform and partial transcript update during recognition. The final transcript includes timestamps. Processing time excludes downloads, model loading and idle time between audio chunks.
+
+### Whisper benchmark
+
+The standard ailia Speech benchmark on i.MX95 used a 39.743-second Japanese recording (`ax.wav`).
+Large V3 Turbo transcribed it in **23.727 seconds** on the Neutron NPU.
+
+| Model | NXP ORT CPU (s) | ailia SDK CPU (s) | Neutron NPU (s) | NPU speedup vs. ailia SDK CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Tiny | 36.899 | 24.506 | **2.614** | 9.37× |
+| Base | 84.207 | 48.927 | **4.296** | 11.39× |
+| Small | 324.350 | 149.467 | **10.793** | 13.85× |
+| Medium | 1264.431 | 259.049 | **31.479** | 8.23× |
+| Large V3 Turbo | 436.995 | 198.228 | **23.727** | 8.35× |
+
+Times are averages of three runs after one warm-up with automatic language detection,
+VAD off and diarization off. Both benchmarks exclude model loading and WAV file I/O.
+
+- ailia Speech (`c10b3038`) measures `ailiaSpeechTranscribe` with greedy decoding.
+- NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) reports total prediction time with `--onnx --ailia_audio -b`, including mel preprocessing and Python decoding. Medium and Large V3 Turbo also use `--fp16`. Tiny, Base and Small use the sample's default ORT exports (`.opt` encoder and `.opt2` decoder), while ailia uses `.opt3`.
 
 ## ailia LLM / Gemma 4
 

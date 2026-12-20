@@ -1,0 +1,86 @@
+{
+  "pyannote-audio/segmentation.onnx": {
+    "bytes": 5983836,
+    "etag": "131eb390db47e2a66fbf3e135ff49241"
+  },
+  "pyannote-audio/speaker-embedding.onnx": {
+    "bytes": 26530309,
+    "etag": "28caea8939ee1ba5107b31e5a62dc129"
+  },
+  "silero-vad/silero_vad_v6_2.onnx": {
+    "bytes": 2327524,
+    "etag": "302cb198a7bb0400c62b73db2942737f"
+  },
+  "whisper/decoder_base_fix_kv_cache.opt3.onnx": {
+    "bytes": 315154975,
+    "etag": "8701f36423c58e11f408ccf6998aed47"
+  },
+  "whisper/decoder_large_fix_kv_cache.onnx": {
+    "bytes": 2773954,
+    "etag": "e8313a85ad42e07c510a26abe3e76c2b"
+  },
+  "whisper/decoder_large_fix_kv_cache_weights.pb": {
+    "bytes": 3891630080,
+    "etag": "f607dded3165345b7227b42c467f2d88"
+  },
+  "whisper/decoder_large_v3_fix_kv_cache.onnx": {
+    "bytes": 2776329,
+    "etag": "1f7e19533d88e1811fd3f4ca23c973a6"
+  },
+  "whisper/decoder_large_v3_fix_kv_cache_weights.pb": {
+    "bytes": 3891640320,
+    "etag": "2c0551ecbb2d0764c880cfff5f2dc12c"
+  },
+  "whisper/decoder_medium_fix_kv_cache_fp16.opt3.onnx": {
+    "bytes": 1020379310,
+    "etag": "3eeefc639e14a81ac2b46943d070eb6e"
+  },
+  "whisper/decoder_small_fix_kv_cache.opt3.onnx": {
+    "bytes": 774691674,
+    "etag": "2ab9c1deca3416c614d01af2e0220636"
+  },
+  "whisper/decoder_tiny_fix_kv_cache.opt3.onnx": {
+    "bytes": 198757137,
+    "etag": "64133cec17dddb21853ee390d184094e"
+  },
+  "whisper/decoder_turbo_fix_kv_cache_fp16.opt.onnx": {
+    "bytes": 477039981,
+    "etag": "3ad0b1874c071abc86a23dc27a580d6d"
+  },
+  "whisper/encoder_base.opt3.onnx": {
+    "bytes": 82394603,
+    "etag": "cb690961bdd157495c7c2be6bc1d4d0b"
+  },
+  "whisper/encoder_large.onnx": {
+    "bytes": 375274,
+    "etag": "cc3108ea0d146cf59f9e3f169710e468"
+  },
+  "whisper/encoder_large_v3.onnx": {
+    "bytes": 376028,
+    "etag": "39fc98d174f6a87ad5061b18ac823fa2"
+  },
+  "whisper/encoder_large_v3_weights.pb": {
+    "bytes": 2547875840,
+    "etag": "43096c37ad050b17d8af7a2bf0400fba"
+  },
+  "whisper/encoder_large_weights.pb": {
+    "bytes": 8985907200,
+    "etag": "111096ae7f5e1668485e5fef23cf99fa"
+  },
+  "whisper/encoder_medium_fp16.opt3.onnx": {
+    "bytes": 614558604,
+    "etag": "3304fdd5b487b5db92e87481af75c575"
+  },
+  "whisper/encoder_small.opt3.onnx": {
+    "bytes": 352679623,
+    "etag": "7fed9f4aab4c12e8ec90cc1672f288fa"
+  },
+  "whisper/encoder_tiny.opt3.onnx": {
+    "bytes": 32855661,
+    "etag": "d2802f80b416ff8e051d7f6b0e8479f4"
+  },
+  "whisper/encoder_turbo_fp16.opt.onnx": {
+    "bytes": 1274097073,
+    "etag": "aed123c586a26c0bf6a5e771164c529f"
+  }
+}

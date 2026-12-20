@@ -1,4 +1,4 @@
-"""Install the i.MX95 runtimes or export the two pip libraries."""
+"""Install the i.MX95 runtimes or export the pip libraries."""
 
 import argparse
 import importlib.util
@@ -29,14 +29,20 @@ def main():
             parser.error("Install ailia with pip first, or specify --package-dir.")
         package = Path(spec.origin).parent
     llm = package.parent / "ailia_llm"
-    libraries = [(package, "libailia.so"), (llm, "libailia_llm.so")]
+    libraries = [
+        (package, "libailia.so"),
+        (llm, "libailia_llm.so"),
+        (package.parent / "ailia_speech", "libailia_speech.so"),
+    ]
     if args.install_npu:
         libraries.append((llm, "libailia_llm_neutron.so"))
 
     copies = []
     for directory, name in libraries:
         if not (directory / "__init__.py").is_file():
-            parser.error(f"Missing Python package: {directory}. Install ailia and ailia-llm first.")
+            parser.error(
+                f"Missing Python package: {directory}. Install the pip packages in README.md first."
+            )
         installed = directory / LIB_DIR / name
         if args.install_npu:
             source, destination = ROOT / "sdk" / LIB_DIR / name, installed

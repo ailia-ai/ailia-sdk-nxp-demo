@@ -103,7 +103,14 @@ from ailia-models on demand. See [Gemma 4](licenses/GEMMA4_LICENSE).
 The ARM64 binaries use llama.cpp and ggml ([MIT](licenses/LLAMA_CPP_LICENSE))
 and stb_image ([MIT](licenses/STB_IMAGE_LICENSE)).
 
-The ALM sample [demo.wav](audio/demo.wav) comes from [ailia-models-kotlin](https://github.com/ailia-ai/ailia-models-kotlin/blob/qnn/app/src/main/res/raw/demo.wav).
+The ALM and Speech2Text sample [demo.wav](audio/demo.wav) comes from [ailia-models-kotlin](https://github.com/ailia-ai/ailia-models-kotlin/blob/qnn/app/src/main/res/raw/demo.wav).
+
+## ailia Speech
+
+Speech2Text downloads [Whisper](licenses/LICENSE_WHISPER.txt),
+[Silero VAD](licenses/LICENSE_SILERO_VAD.txt) and optional
+[pyannote.audio](licenses/LICENSE_PYANNOTE_AUDIO.txt) models from ailia-models.
+The bundled ARM64 speech runtime uses the ailia license.
 
 ## IPA P Gothic
 
