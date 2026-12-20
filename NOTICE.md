@@ -95,3 +95,18 @@ included. Public repository access does not remove the SDK license terms.
 NXP's Neutron driver and ONNX Runtime are not redistributed here; use the
 versions provided by the target BSP under their respective license terms.
 No blanket license for the SDK binary or NXP components is granted by this repository.
+
+## Gemma 4 E2B and E4B
+
+The app downloads Gemma 4 E2B IT or E4B IT, its MTP assistant and the multimodal projector
+from ailia-models on demand. See [Gemma 4](licenses/GEMMA4_LICENSE).
+The ARM64 binaries use llama.cpp and ggml ([MIT](licenses/LLAMA_CPP_LICENSE))
+and stb_image ([MIT](licenses/STB_IMAGE_LICENSE)).
+
+The ALM sample [demo.wav](audio/demo.wav) comes from [ailia-models-kotlin](https://github.com/ailia-ai/ailia-models-kotlin/blob/qnn/app/src/main/res/raw/demo.wav).
+
+## IPA P Gothic
+
+`fonts/ipagp.ttf` is distributed unmodified from the
+[IPAfont 003.03 package](https://moji.or.jp/wp-content/ipafont/IPAfont/IPAfont00303.zip)
+under the [IPA Font License Agreement v1.0](licenses/IPA_Font_License_Agreement_v1.0.txt).

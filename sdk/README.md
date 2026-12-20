@@ -34,25 +34,38 @@ include GLIBC_2.43, GLIBCXX_3.4.32 and CXXABI_1.3.15. Older BSP images require
 a compatible rebuild; replacing the library alone is not sufficient.
 Unneeded symbols have been stripped from this distribution copy.
 
-Install the Python binding with pip, then copy this library into it:
+With the demo stopped, run these commands from the repository root on the i.MX95:
 
 ```sh
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3
 python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
-To copy **from pip** instead, before installing the NPU replacement:
+To save the original pip libraries, run this before installing the NPU libraries:
 
 ```sh
 python3 scripts/copy_sdk.py --export-pip --package-dir ./python/ailia
-# Writes sdk/from-pip/linux/arm64-v8a/libailia.so (ignored by Git).
+# Writes sdk/from-pip/linux/arm64-v8a/ (ignored by Git).
 ```
 
-For a normal virtual-environment installation, omit `--package-dir` and use
-that environment's Python. `--export-pip` copies the currently installed
-library; after replacement it would export the NPU build, not the public one.
-The public pip version does not provide the NXP NPU backend.
+The installer replaces `libailia.so` in `ailia` and `libailia_llm.so` in `ailia_llm`.
+It adds `libailia_llm_neutron.so` alongside the latter. Both Python bindings stay unchanged.
+For a virtual environment, omit `--package-dir` and use that environment's Python.
 
-Run these commands on the i.MX95, with the demo stopped. The copy only
-replaces `libailia.so`; other pip-installed files are left untouched.
-Do not commit a license file or a copied entire Python environment.
+## ailia LLM
+
+The Gemma scenes use the standard ailia LLM Python binding (`ailia_llm`)
+and `linux/arm64-v8a/libailia_llm.so`. Keep `libailia_llm_neutron.so` next
+to the main library for the Neutron backend. The CPU backend uses llama.cpp.
+Both backends support streaming, MTP, images, audio and tool calls through the same API.
+The GGUF downloads are pinned in `models/gemma_manifest.json`.
+
+The ARM64 core comes from `ailia-llm` revision `4e737e79` on the `nxp` branch.
+It speeds up greedy Tool Use sampling (`top_k=1`) with and without MTP.
+The Neutron plug-in is unchanged from `1aa1e1a0`.
+Both support mixed text and media prefill for Gemma 4 E2B and E4B.
+The plug-in reserves space for MTP assistant weights and groups attention
+heads when verifying four tokens.
+Update both libraries together to process up to 256 tokens in each block.
+The Neutron plug-in includes the Gemma 4 audio and vision encoders. The ARM64 core was built on
+i.MX95 with the CPU and Neutron backends and statically linked llama.cpp.

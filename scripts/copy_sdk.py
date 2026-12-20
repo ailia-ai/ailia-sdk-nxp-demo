@@ -1,8 +1,4 @@
-"""Copy the NPU library into pip's ailia package, or export pip's library.
-
-Only libailia.so is copied. Python bindings, licenses and optional plug-ins
-remain those installed by pip. Stop running inference before installing.
-"""
+"""Install the i.MX95 runtimes or export the two pip libraries."""
 
 import argparse
 import importlib.util
@@ -11,7 +7,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = Path("linux/arm64-v8a/libailia.so")
+LIB_DIR = Path("linux/arm64-v8a")
 
 
 def main():
@@ -32,20 +28,30 @@ def main():
         if spec is None or spec.origin is None:
             parser.error("Install ailia with pip first, or specify --package-dir.")
         package = Path(spec.origin).parent
-    if not (package / "__init__.py").is_file():
-        parser.error(f"Not an ailia Python package: {package}")
-    source, destination = (
-        (ROOT / "sdk" / LIBRARY, package / LIBRARY)
-        if args.install_npu
-        else (package / LIBRARY, args.output / LIBRARY)
-    )
-    if not source.is_file():
-        parser.error(f"Library not found: {source}")
-    if source.resolve() == destination.resolve():
-        parser.error("Source and destination must differ.")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, destination)
-    print(f"Copied {source} -> {destination}")
+    llm = package.parent / "ailia_llm"
+    libraries = [(package, "libailia.so"), (llm, "libailia_llm.so")]
+    if args.install_npu:
+        libraries.append((llm, "libailia_llm_neutron.so"))
+
+    copies = []
+    for directory, name in libraries:
+        if not (directory / "__init__.py").is_file():
+            parser.error(f"Missing Python package: {directory}. Install ailia and ailia-llm first.")
+        installed = directory / LIB_DIR / name
+        if args.install_npu:
+            source, destination = ROOT / "sdk" / LIB_DIR / name, installed
+        else:
+            source, destination = installed, args.output / LIB_DIR / name
+        if not source.is_file():
+            parser.error(f"Library not found: {source}")
+        if source.resolve() == destination.resolve():
+            parser.error("Source and destination must differ.")
+        copies.append((source, destination))
+
+    for source, destination in copies:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        print(f"Copied {source} -> {destination}")
 
 
 if __name__ == "__main__":
