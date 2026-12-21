@@ -7,6 +7,8 @@
 | ![Depth Anything V2 metric depth](screenshot/depth-anything-v2.png) | ![YOLOX-S 320 detection](screenshot/yolox.png) |
 | **ViT-B/16 INT4** | **Whisper** |
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | ![Whisper speech recognition](screenshot/speech.png) |
+| **ailia LLM / Gemma 4 E2B** | |
+| ![Gemma 4 E2B answering a question on the i.MX95 Neutron NPU](screenshot/llm.png) | |
 
 An interactive HDMI demo for vision, [speech recognition](#ailia-speech--whisper) and [on-device chat with Gemma 4](#ailia-llm--gemma-4).
 For vision, compare ailia and NXP ONNX Runtime on CPU and NPU.
@@ -592,8 +594,6 @@ VAD off and diarization off. Both benchmarks exclude model loading and WAV file 
 - NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) reports total prediction time with `--onnx --ailia_audio -b`, including mel preprocessing and Python decoding. Medium and Large V3 Turbo also use `--fp16`. Tiny, Base and Small use the sample's default ORT exports (`.opt` encoder and `.opt2` decoder), while ailia uses `.opt3`.
 
 ## ailia LLM / Gemma 4
-
-![Gemma 4 E2B answering a question on the i.MX95 Neutron NPU](screenshot/llm.png)
 
 Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
 Select **E2B** or **E4B** and choose **llama.cpp** (CPU) or **ailia LLM NPU**.
