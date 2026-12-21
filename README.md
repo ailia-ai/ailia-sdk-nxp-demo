@@ -593,6 +593,8 @@ VAD off and diarization off. Both benchmarks exclude model loading and WAV file 
 
 ## ailia LLM / Gemma 4
 
+![Gemma 4 E2B answering a question on the i.MX95 Neutron NPU](screenshot/llm.png)
+
 Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
 Select **E2B** or **E4B** and choose **llama.cpp** (CPU) or **ailia LLM NPU**.
 **MTP** is off by default. Enable it to try speculative decoding.
