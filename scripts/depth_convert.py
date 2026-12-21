@@ -33,17 +33,19 @@ def convolution_targets(model):
     return weights, selected
 
 
-def quantize_convolutions(model, ranges):
+def quantize_convolutions(model, ranges, *, selected=None, prefix="depth_conv_int8_"):
     """Apply calibrated UINT8 activations and channel-wise 8-bit ConvInteger.
 
     Store signed weights with a +128 UINT8 offset for ORT ConvInteger support.
     The explicit zero point preserves exactly the same centered integer values.
     """
-    weights, selected = convolution_targets(model)
+    if selected is None:
+        weights, selected = convolution_targets(model)
+    else:
+        weights = {v.name: nh.to_array(v) for v in model.graph.initializer}
     outputs = {n.output[0] for n in selected}
     nodes, constants = [], list(model.graph.initializer)
     used_names = {s for n in model.graph.node for s in (*n.input, *n.output)}
-    prefix = "depth_conv_int8_"
     while any(s.startswith(prefix) for s in used_names):
         prefix += "_"
 

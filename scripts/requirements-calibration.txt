@@ -4,3 +4,4 @@ onnx==1.23.2
 onnxruntime==1.23.2
 opencv-python-headless==5.0.0.93
 pycocotools==2.0.11
+Pillow==12.3.0
