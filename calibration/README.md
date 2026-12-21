@@ -8,7 +8,7 @@ are documented in the main README.
 | SAM 2.1 Tiny | `sam2/` | Image manifest, four range shards, completion report |
 | Grounding DINO | `grounding_dino/` | Fixed-weight records; `attention/` contains the additional full-dataset fixed-attention calibration |
 | Depth Anything V2 | `depth_anything_v2/` | Fixed-weight records; additional full-dataset passes in `attention/` and `convolution/` |
-| YOLOX-S 320 | `yolox/` | Report containing image list, quantization parameters and model hash |
+| YOLOX-S 320 and 640 | [`yolox/`](yolox/) | Conversion steps, image lists, quantization parameters and model hashes |
 
 Converter hashes identify the code used at calibration time. The attention
 records cover all 5,000 images independently; Grounding DINO uses both the COCO
