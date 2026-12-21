@@ -135,11 +135,7 @@ path=/bin/sh /path/to/ailia-sdk-nxp-demo/launch.sh --windowed
 
 Press **Detect** to locate objects in the selected image.
 
-The bundled `models/yolox_s_320_int8.onnx` uses all 5,000 COCO val2017 images
-for MinMax calibration. Convolution weights are per-channel INT8; feature maps
-are UINT8. Swish uses lookup tables; final detection formatting remains FP32.
-ailia NPU automatically uses device requantization for supported operations.
-This uses different rounding from the CPU path, so outputs are not bit-identical.
+The 320 × 320 model uses INT8 convolution weights and UINT8 activations. CPU and NPU rounding can differ.
 
 ### Benchmark
 
@@ -152,11 +148,6 @@ The table shows the median of ten runs at batch size 1, excluding preprocessing,
 | ailia NPU | 114.8 ms | 8.71 |
 | NXP ORT CPU | 793.9 ms | 1.26 |
 | NXP ORT NPU | 795.7 ms | 1.26 |
-
-These CPU figures measure the same ConvInteger graph, not an optimized FP32
-model. ailia uses tiled NEON INT8 kernels with cached fixed weights on CPU.
-
-To measure one backend on the device:
 
 ```sh
 PYTHONPATH=./python python3 scripts/benchmark_yolox.py \
@@ -174,17 +165,16 @@ evaluated with the COCO bbox evaluator:
 | FP32 / host ORT CPU 1.23.2 | 30.42 | 45.79 | 32.05 |
 | INT8 / ailia NPU | 29.00 | 44.77 | 30.59 |
 
-AP decreases by 1.42 points. This is the calibration dataset, not an independent
-test set. Device requantization changes rounding; the model is not lossless.
-The demo uses a higher display threshold of 0.4 and NMS 0.45.
+Evaluation used the calibration images. The demo uses a score threshold of 0.4 and NMS of 0.45.
 
 For accuracy evaluation, use `scripts/evaluate_yolox.py --annotations ...
 --images ... --detections detections.json`. Score saved detections on the host
 with the same script's `--score-only --annotations ... --detections detections.json`.
 
-### Model conversion
+<details>
+<summary>Model conversion</summary>
 
-Run on the host PC with the COCO val2017 images and annotations extracted:
+Use all 5,000 COCO val2017 images and their annotations.
 
 ```sh
 python3 -m pip install -r scripts/requirements-calibration.txt
@@ -197,23 +187,18 @@ python3 scripts/calibrate_yolox.py \
   --report calibration/yolox/report.json
 ```
 
-The converter requires all 5,000 images and writes the calibration report to
-the requested location.
+</details>
 
 ## SAM 2.1 Tiny
 
-- Left-click: foreground point; right-click: background point
-- **Undo point / Clear points**: undo or clear points
-- **Track 5 frames**: track the selected object, then return to frame 1 to accept new clicks
+Left-click to mark the foreground and right-click to mark the background.
+In Video mode, press **Track 5 frames** to follow the selected object.
 
-The five 512-pixel models use the name `sam2.1_tiny_<component>_512_<precision>.onnx`.
-The INT8 Image Encoder mixes integer MatMul, QDQ Conv, and FP32 operations. Softmax and LayerNorm compute in FP32 with quantized inputs and outputs.
-Memory Attention uses integer MatMul with FP32 RoPE. Auxiliary models remain FP32.
+In NPU mode, the 512 × 512 model runs the quantized image encoder and memory attention on the NPU. The remaining components run on the CPU.
 
 ### Benchmark
 
-The `coco-val2017-v1` benchmark uses the same two points on the five-frame Bedroom sequence for all backends.
-After one full warm-up sequence, the benchmark reports the median of three runs.
+Median of three five-frame Bedroom runs after one warm-up sequence, using the same two points. Component times are averages per call within each run.
 
 | Component | Calls / video | ailia CPU | ailia NPU | NXP ORT CPU | NXP ORT NPU |
 |---|---:|---:|---:|---:|---:|
@@ -223,21 +208,16 @@ After one full warm-up sequence, the benchmark reports the median of three runs.
 | Memory Encoder (ms / call) | 5 | 236.8 | 236.7 | 309.7 | 300.9 |
 | Full five-frame sequence (s) | — | 14.81 | 8.71 | 20.32 | 19.81 |
 
-Per-model values are medians of each run's average time per call. Full-sequence timing includes image loading and pre/post-processing, but excludes model loading, rendering, and saving results.
-All four backends use the same models. NPU mode selects the NPU backend for Image Encoder and Memory Attention; other models use the CPU backend.
+Sequence time includes image loading and pre/post-processing. ORT NPU produced incorrect tracking masks in this test.
 
-Neutron EP still produced incorrect tracking masks in this measurement. These timing measurements are not an accuracy qualification.
-
-Earlier mean mask IoU measurements against the FP32 reference on Bedroom were 96.07% for host ORT CPU and 95.71% for ailia NPU on the device.
-These are comparisons with reference outputs, not ground-truth accuracy scores.
-
-The app's **Sum** column totals inference time.
+In an earlier Bedroom comparison against FP32 masks, mean IoU was 96.07% for host ORT CPU and 95.71% for ailia NPU.
 
 ```sh
 PYTHONPATH=./python python3 scripts/benchmark_sam2.py --backend ailia_npu --output /tmp/sam-results.json
 ```
 
-### Model conversion
+<details>
+<summary>Model conversion</summary>
 
 On a host PC, convert the public SAM 2.1 Tiny ONNX models from
 [SAM2 in ailia-models](https://github.com/ailia-ai/ailia-models/tree/master/image_segmentation/segment-anything-2).
@@ -254,35 +234,20 @@ python3 scripts/calibrate_sam2.py \
   --workers 2 --threads 2
 ```
 
-Min/Max calibration uses all 5,000 images, with tensor-wise UINT8 activations and channel-wise INT8 constant weights.
-Memory Attention uses a synthetic five-frame sequence generated from each image.
+The converter saves models under `models/` in the output directory. Rerun the command to resume.
 
-Generated models are saved under `models/` in the output directory. Calibration records are saved as `manifest.json`, `ranges_*.json`, and `completion.json`.
-Run the same command to resume an interrupted conversion. Generated models are not automatically copied over the bundled models.
+</details>
 
 ## Grounding DINO
 
-Choose a preset or enter English category names separated by periods, then press **Detect**.
-Use `--caption` to override the default prompt (`Horse. Clouds. Grasses. Sky. Hill.`) at launch. Changing prompts keeps the model loaded. With ailia, the demo pads text inputs to 256 tokens and updates them only when the tokenized prompt changes.
-Bounding boxes, labels, and confidence scores appear on the image. **Compare all 4** measures the same image and prompt on each backend.
+Choose a preset or enter English categories separated by periods, then press **Detect**.
+Use `--caption` to set the prompt at launch.
 
-The Swin-T model uses a 400×599 letterboxed image and up to 256 text tokens.
-Its 347 fixed-weight MatMuls use COCO-calibrated tensor-wise UINT8 activations and channel-wise INT8 weights.
-All 109 dynamic-input MatMuls explicitly quantize both operands with standard ONNX
-`QuantizeLinear`, followed by `MatMulInteger`, FP32 Cast and scale multiplication.
-Their fixed activation ranges use a second full 5,000-image COCO pass, with
-both the 80-category and default demo captions on every image.
-The graph contains 456 `MatMulInteger` nodes and no floating-point `MatMul` nodes. Other operations remain FP32.
-The graph is rearranged to use the SDK's existing DeformableAttention fusion.
-Quantization is defined by the ONNX model, not applied implicitly by the runtime.
-The current dynamic products use fused NEON integer MatMul/Cast/scaling to
-avoid NPU dispatch and padding overhead; fixed-weight products retain the NPU path.
-ORT NPU outputs may vary between inferences.
+The 400 × 599 Swin-T model uses 8-bit matrix multiplication. In ailia NPU mode, Neutron handles fixed-weight products and the CPU handles dynamic products with NEON.
 
 ### Benchmark
 
-The `grounding-coco-val2017-ql-v3` benchmark uses `images/grounding_dino/demo.jpg` and the default prompt.
-The table shows the median of three runs, excluding loading and pre/post-processing.
+Median inference time over three runs with `images/grounding_dino/demo.jpg` and the default prompt (`Horse. Clouds. Grasses. Sky. Hill.`).
 
 | Runtime | Median inference |
 | --- | ---: |
@@ -291,22 +256,16 @@ The table shows the median of three runs, excluding loading and pre/post-process
 | NXP ORT CPU | 7,531.2 ms |
 | NXP ORT NPU | 6,979.8 ms |
 
-ailia CPU, ailia NPU and ORT CPU produced 15 detections; ORT NPU produced 14.
-In an earlier comparison with the previous dynamic-quantization model on ailia NPU,
-all seven horses were retained;
-mean best-matching horse-box IoU was 0.987 (minimum 0.978).
-This is a demo-image output comparison, not a ground-truth mAP evaluation.
-Model hashes and calibration provenance are in `models/grounding_manifest.json`.
+ORT NPU returned 14 detections and results may vary between runs. The other three backends returned 15.
 
 ```sh
 PYTHONPATH=./python python3 scripts/benchmark_grounding.py --output /tmp/grounding-results.json
 ```
 
-### Model conversion
+<details>
+<summary>Model conversion</summary>
 
-Convert the public `groundingdino_swint_ogc.onnx` from
-[Grounding DINO example in ailia-models](https://github.com/ailia-ai/ailia-models/tree/master/object_detection/groundingdino).
-Use the same complete COCO val2017 image and annotation directories as SAM:
+Calibrate the [Grounding DINO model](https://github.com/ailia-ai/ailia-models/tree/master/object_detection/groundingdino) on all 5,000 COCO val2017 images.
 
 ```sh
 curl --fail --location --output groundingdino_swint_ogc.onnx \
@@ -320,11 +279,7 @@ python3 scripts/calibrate_grounding.py \
   --workers 3 --threads 3
 ```
 
-Global Min/Max calibration processes all 5,000 images with the 80 COCO category names as the text prompt.
-Image preprocessing and tokenization are shared with the demo. The input model is promoted to FP32 before collecting activation ranges.
-The output is `models/groundingdino_swint_ogc_400x599_int8.onnx` with external weight shards.
-`manifest.json`, `ranges.json`, and `completion.json` record the calibration inputs, ranges, and artifact hashes.
-Next, calibrate attention with both the COCO and default demo captions on all 5,000 images:
+Next, calibrate attention using both the 80 COCO categories and the default prompt.
 
 ```sh
 python3 scripts/calibrate_attention.py --model grounding \
@@ -335,9 +290,8 @@ python3 scripts/calibrate_attention.py --model grounding \
   --output /path/to/grounding-fixed-attention
 ```
 
-Rerun the same command to resume an interrupted pass. After validation, copy the final ONNX file and its weight shards into `models/`.
-
-To regenerate the model using the bundled, completed COCO calibration ranges:
+Copy the validated ONNX model and its weight shards into `models/`.
+To reuse the bundled calibration ranges, run the following command.
 
 ```sh
 python3 scripts/grounding_convert.py --source groundingdino_swint_ogc.onnx \
@@ -346,39 +300,18 @@ python3 scripts/grounding_convert.py --source groundingdino_swint_ogc.onnx \
   --output models/groundingdino_swint_ogc_400x599_int8.onnx
 ```
 
+</details>
+
 ## Depth Anything V2
 
-The Metric Depth Small model uses the indoor Hypersim weights. Press **Estimate depth** to process the sample image or your own photo.
-Toggle **Show depth map** to see the
-original image; click a pixel to read its estimated distance.
-All backends share the selected display range (0–5 m by default; 10 m and
-20 m are also available). Dark means near, bright means far. Changing the
-display range only changes colors, not the estimated distances.
+Press **Estimate depth**, then click a pixel to read its estimated distance in meters.
+Toggle **Show depth map** to switch between the original image and the depth map.
 
-Input is RGB, square-resized to 518 × 518 with ImageNet normalization.
-COCO val2017 global Min/Max calibration quantizes the 48 fixed-weight MatMuls
-to static tensor-wise UINT8 activations and channel-wise INT8 weights, expressed
-as standard ONNX QuantizeLinear / MatMulInteger / Cast / Mul nodes.
-The 24 dynamic-input Attention MatMuls explicitly quantize **both** operands with
-fixed QuantizeLinear (tensor-wise UINT8), compute MatMulInteger with both
-zero points, then Cast to FLOAT and multiply by the two scales.
-Attention activation ranges use a second full 5,000-image COCO calibration pass.
-ailia NPU keeps fixed weights compressed and uses uncompressed tiles for dynamic weights.
-Ordinary FP32 MatMul is not silently quantized by the runtime.
-An additional full 5,000-image COCO pass quantizes 28 convolutions using standard
-QuantizeLinear / ConvInteger / Cast / scale / bias nodes. Activations are
-tensor-wise UINT8; channel-wise 8-bit weights use UINT8 storage with zero point
-128 for ORT compatibility, preserving the centered integer weights exactly.
-The three narrow, high-resolution output-head convolutions remain FP32 because
-NPU execution was slower. Softmax and ConvTranspose also remain FP32;
-the graph is not fully INT8.
-The explicit model quantization can change depth estimates;
-this demo does not validate absolute distance accuracy.
+The indoor Metric Depth Small model uses 518 × 518 inputs. It combines 8-bit matrix multiplications and 28 quantized convolutions with FP32 operations.
 
 ### Benchmark
 
-The demo opens `images/depth_anything_v2/demo1.png`. The published `depth-coco-val2017-conv-v4` benchmark used `images/bedroom/00000.jpg` at 518 × 518.
-The table shows the median of three runs, excluding loading, preprocessing and drawing.
+The benchmark used `images/bedroom/00000.jpg` (median of three runs, inference only). The demo opens `images/depth_anything_v2/demo1.png`.
 
 | Runtime | Median inference |
 | --- | ---: |
@@ -387,20 +320,16 @@ The table shows the median of three runs, excluding loading, preprocessing and d
 | NXP ORT CPU | 2,796.2 ms |
 | NXP ORT NPU | 2,575.9 ms |
 
-In the earlier five-frame Bedroom output comparison, the ailia NPU output differed from the
-preceding NPU model by 4.90 cm mean absolute difference (59.79 cm maximum).
-The ailia CPU/NPU difference is 1.14 cm mean (23.84 cm maximum); against ORT CPU
-it is 4.55 cm mean (50.15 cm maximum). These are output comparisons, not
-ground-truth depth accuracy.
+Across five Bedroom frames, ailia CPU and NPU depth estimates differed by 1.14 cm on average (23.84 cm maximum). Absolute distance accuracy was not evaluated.
 
 ```sh
 PYTHONPATH=./python python3 scripts/benchmark_depth.py --image images/bedroom/00000.jpg --output /tmp/depth-results.json
 ```
 
-### Model conversion
+<details>
+<summary>Model conversion</summary>
 
-Download the original ailia-models ONNX, then calibrate with **all 5,000 COCO
-val2017 images** on the development host:
+Download the original ONNX model and calibrate it on all 5,000 COCO val2017 images.
 
 ```sh
 python3 -m pip install -r scripts/requirements-calibration.txt
@@ -428,10 +357,7 @@ python3 scripts/calibrate_attention.py --model depth-conv \
   --output /path/to/depth-conv-calibrated
 ```
 
-Rerun the same command to resume. Image hashes, ranges and completion checks
-are saved in the output folder; no COCO images are bundled with the demo.
-
-To regenerate the model using the already completed COCO calibration ranges:
+To reuse the bundled calibration ranges, run the following command.
 
 ```sh
 python3 scripts/depth_convert.py \
@@ -442,14 +368,12 @@ python3 scripts/depth_convert.py \
   --output models/depth_anything_v2_metric_hypersim_vits_518_int8.onnx
 ```
 
+</details>
+
 ## ViT-B/16 INT4
 
-Uses the public ailia-models `ViT-B_16-224-int4.onnx`, cached as
-`models/vit_b16_224_int4.onnx`. Fixed MatMul weights use 4-bit MatMulNBits;
-other operations remain floating point. No activation calibration is required.
-Input is RGB, resized to 224 × 224 and normalized to [-1, 1].
-Select **Classify** for a still image; press **Run** in Camera mode to classify incoming frames.
-The published graph is unchanged, including its attention-map outputs.
+Press **Classify** to see the top five ImageNet predictions.
+The demo uses the original 224 × 224 INT4 model from ailia-models with 4-bit MatMulNBits weights.
 
 ### Benchmark
 
@@ -463,14 +387,8 @@ The table shows the median of ten runs at batch size 1, excluding preprocessing,
 | NXP ORT CPU | 670.2 ms | 1.49 |
 | NXP ORT NPU | 385.9 ms | 2.59 |
 
-The demo fixes NXP ORT's CMA allocation to 512 MiB for this 960 MiB-CMA board.
-Without this board setting, the vendor's 2 GiB default fails and falls back to CPU.
-A separate profiling run confirmed all 72 MatMulNBits nodes execute on Neutron;
-the measurements above have profiling disabled. ailia does not use this setting.
-
-All four backends classified the example as **Labrador retriever** in all ten runs.
-
-To reproduce each backend measurement:
+All four backends identified the **Labrador retriever** in all ten runs.
+With a 512 MiB CMA allocation, a separate ORT profile confirmed that all 72 MatMulNBits nodes ran on Neutron.
 
 ```sh
 PYTHONPATH=./python python3 scripts/benchmark_vit.py --backend ailia_npu --output /tmp/vit-ailia-npu.json
@@ -478,13 +396,13 @@ PYTHONPATH=./python python3 scripts/benchmark_vit.py --backend ailia_npu --outpu
 
 ## ailia Speech / Whisper
 
-Choose **Speech2Text** or run `sh launch.sh --model speech`. The default is **Large V3 Turbo** on **Neutron NPU**. You can also select Tiny, Base, Small, Medium, Large or Large V3 and switch to **NEON CPU** or **ailia SDK CPU**.
-The first run downloads the selected weights and Silero VAD to `models/whisper/`. Large needs about 13 GB of free storage and Large V3 needs 6.5 GB.
+Choose **Speech2Text** to transcribe audio with **Large V3 Turbo** on **Neutron NPU** by default.
+The first run downloads the selected model and Silero VAD. Allow 13 GB for Large or 6.5 GB for Large V3.
 
 - **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV up to 30 seconds long.
 - **Microphone** — Press **Record** and then **Stop**. Recording ends automatically after 30 seconds. A USB microphone and `arecord` are required.
 
-Select a language or use **Auto**. Enable **Diarization** for speaker labels. The waveform and partial transcript update during recognition. The final transcript includes timestamps. Processing time excludes downloads, model loading and idle time between audio chunks.
+Use **Auto** for language detection and **Diarization** for speaker labels.
 
 ### Benchmark
 
@@ -503,15 +421,12 @@ Times are averages of three runs after one warm-up with automatic language detec
 VAD off and diarization off. Both benchmarks exclude model loading and WAV file I/O.
 
 - ailia Speech (`c10b3038`) measures `ailiaSpeechTranscribe` with greedy decoding.
-- NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) reports total prediction time with `--onnx --ailia_audio -b`, including mel preprocessing and Python decoding. Medium and Large V3 Turbo also use `--fp16`. Tiny, Base and Small use the sample's default ORT exports (`.opt` encoder and `.opt2` decoder), while ailia uses `.opt3`.
+- NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) uses `--onnx --ailia_audio -b` plus `--fp16` for Medium and Large V3 Turbo. ORT timings include mel preprocessing and Python decoding.
 
 ## ailia LLM / Gemma 4
 
-Run `sh launch.sh --model llm` or choose a Gemma scene in the model menu.
-Select **E2B** or **E4B** and choose **llama.cpp** (CPU) or **ailia LLM NPU**.
-**MTP** is off by default. Enable it to try speculative decoding.
-The first message downloads the
-required files to `models/gemma/` for offline use.
+Choose **E2B** or **E4B** with **llama.cpp** (CPU) or **ailia LLM NPU**. Speculative decoding (**MTP**) is off by default.
+The first message downloads the model to `models/gemma/` for offline use.
 
 - **LLM** — Chat using a preset or your own prompt.
 - **VLM** — Ask about the sample image or open your own.
