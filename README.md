@@ -429,7 +429,7 @@ Choose **E2B** or **E4B** with **llama.cpp** (CPU) or **ailia LLM NPU**. Specula
 The first message downloads the model to `models/gemma/` for offline use.
 
 - **LLM** — Chat using a preset or your own prompt.
-- **VLM** — Ask about the sample image or open your own.
+- **VLM** — Ask about the sample image or open your own. Neutron preserves the aspect ratio and uses up to 256 image tokens. Larger images can take longer to process.
 - **ALM** — Transcribe or summarize the [sample audio](audio/demo.wav) or a microphone recording.
 - **Tool Use** — Calculate, check the time or free disk space, or adjust a simulated air conditioner.
 
