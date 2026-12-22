@@ -460,3 +460,35 @@ See [NOTICE.md](NOTICE.md) for third-party notices and licenses.
 - `scenes/` contains the model-specific controls and inference code.
 - `scripts/` contains setup, conversion and benchmark tools.
 - `models/`, `images/` and `audio/` hold the models and sample inputs.
+
+## Neutron CMA memory
+
+Each ailia library reserves one contiguous DMA buffer per process when it
+first uses Neutron. Instances of the same library share the buffer.
+For one library, the default of 512 MiB usually works without configuration.
+
+| Environment variable | Library | Default |
+| --- | --- | ---: |
+| `AILIA_NEUTRON_CMA_MIB` | ailia SDK (vision) | 512 MiB |
+| `AILIA_LLM_NEUTRON_CMA_MIB` | ailia LLM (Gemma) | 512 MiB |
+| `AILIA_SPEECH_NEUTRON_CMA_MIB` | ailia Speech (Whisper) | 512 MiB |
+
+Set the variables before launching the demo or opening the first model.
+When using multiple libraries in one process, set a size for each so that
+each library loads its own driver instance. The following example allocates
+320 MiB for Gemma 4 E2B and 192 MiB for Whisper Tiny.
+
+```sh
+export AILIA_LLM_NEUTRON_CMA_MIB=320
+export AILIA_SPEECH_NEUTRON_CMA_MIB=192
+```
+
+Use decimal integers in MiB without a unit suffix. The accepted range is
+25–512. **Use 129–512 MiB on this BSP.** With 128 MiB or less the driver
+can reserve an extra 512 MiB and stall inference. The SDK uses the CPU
+for these small budgets. Avoid them for Speech and LLM.
+
+Check `grep -E 'CmaTotal|CmaFree' /proc/meminfo` before choosing sizes.
+Each allocation needs a contiguous region. Smaller buffers leave less
+space for resident weights. The SDK runs layers that do not fit on the
+CPU. Speech and LLM may need to copy weights during inference.

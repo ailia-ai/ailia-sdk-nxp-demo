@@ -7,12 +7,10 @@ Also includes spatial ConvInteger, compressed fixed weights, fused UINT8
 epilogues/lookup tables, and native integer feature-map operations.
 CPU 2D ConvInteger uses bounded spatial tiles, shared NEON SDOT kernels and
 cached fixed weights, with exact INT32 accumulation and zero-point correction.
-Runtime source revision: `c8e3d217e`, including dynamic-integer fusion and
-direct SDOT packing, refactored into shared CPU execution, ordered output
-conversion and shape-based dispatch, with the automatic NXP execution policy
-(standard ONNX integer-operator backend). NPU placement, weight staging and
-device requantization no longer read tuning environment variables. The former
-CPU LayerNorm tuning overrides are also removed.
+SDK revision `f0d74fc044` uses dynamic integer fusion, direct SDOT packing
+and shape-based dispatch. The SDK shares a bounded Neutron buffer across
+networks and runs layers that exceed its capacity on the CPU.
+See [Neutron CMA memory](../README.md#neutron-cma-memory) for configuration.
 Floating MatMul and fused floating Attention are not implicitly quantized.
 Dynamic integer execution requires explicit ONNX quantization operators.
 Small or narrow dynamic integer products use fused NEON MatMul/Cast/scaling
@@ -29,9 +27,9 @@ together. Dedicated static-QDQ MatMul/Conv NPU pattern recognition was removed.
 This is not the public pip SDK binary. See `../NOTICE.md` and the SDK terms
 in `../licenses/`. No license key, Python binding or Neutron driver is bundled here.
 
-Built/tested on NXP i.MX Distro 6.18-wrynose. Required ELF symbol versions
-include GLIBC_2.43, GLIBCXX_3.4.32 and CXXABI_1.3.15. Older BSP images require
-a compatible rebuild; replacing the library alone is not sufficient.
+Tested on NXP i.MX Distro 6.18-wrynose. The bundled libraries
+require GLIBC_2.43, GLIBCXX_3.4.32 and CXXABI_1.3.15. Older BSP images
+require a compatible rebuild.
 Unneeded symbols have been stripped from this distribution copy.
 
 With the demo stopped, run these commands from the repository root on the i.MX95:
@@ -55,7 +53,8 @@ For a virtual environment, omit `--package-dir` and use that environment's Pytho
 ## ailia Speech
 
 The installer also replaces `libailia_speech.so` in `ailia_speech`.
-The ARM64 library includes the i.MX95 model loading optimizations from `ailia-speech` revision `9304fbfd`.
+The i.MX95 backend includes the model loading optimizations and configurable
+CMA allocation from `ailia-speech` revision `c9a4b126`.
 Whisper uses the highest SDK environment ID plus one for Neutron and plus two for NEON.
 The standard SDK CPU option uses environment 0.
 
@@ -67,8 +66,9 @@ to the main library for the Neutron backend. The CPU backend uses llama.cpp.
 Both backends support streaming, MTP, images, audio and tool calls through the same API.
 The GGUF downloads are pinned in `models/gemma_manifest.json`.
 
-The ARM64 core and Neutron plug-in were built together on i.MX95 from
-`ailia-llm` revision `cb5355b2` on `nxp`. Update both libraries together.
+The ARM64 core and Neutron plug-in use the variable-resolution build from
+`ailia-llm` revision `cb5355b2`. The plug-in also includes the CMA driver
+changes from `ff489f01`. Install both libraries together.
 The core links llama.cpp statically. The plug-in includes the Gemma 4
 audio and vision encoders and supports mixed text and media prefill.
 
