@@ -1,4 +1,4 @@
-"""Calibrate YOLOX-S 320 using all COCO val2017 images and MinMax ranges.
+"""Calibrate YOLOX-S at 320 or 640 using all COCO val2017 images and MinMax ranges.
 
 Standard ONNX only. Conv scale/bias/Swish epilogues remain FLOAT expressions
 that the ailia Neutron backend fuses before writing UINT8. This is full feature
@@ -34,56 +34,8 @@ def preprocess(path, size):
     return np.ascontiguousarray(padded.transpose(2, 0, 1)[None], dtype=np.float32)
 
 
-def convert(source, coco_images, coco_annotations, output, report=None):
-    size, image_count = 320, 5000
-    expected = "bcb994c44386898f26617a273d98cd678ce6bb8afcc296dc825a0dd29e05a1da"
-    if hashlib.sha256(source.read_bytes()).hexdigest() != expected:
-        raise ValueError("Source differs from the verified ailia-models YOLOX-S export")
-    model = onnx.load(source)
-    model.graph.input[0].type.tensor_type.shape.dim[2].dim_value = size
-    model.graph.input[0].type.tensor_type.shape.dim[3].dim_value = size
-    model.graph.output[0].type.tensor_type.shape.dim[1].dim_value = 2100
-    del model.graph.value_info[:]
-    model = onnx.shape_inference.infer_shapes(model)
-    original = list(model.graph.node)
-    producer = {o: n for n in original for o in n.output}
-    arrays = {v.name: nh.to_array(v) for v in model.graph.initializer}
-    # Keep only detection formatting in FLOAT (box coordinates and scores have
-    # intentionally different scales). Backbone and neck boundaries use UINT8.
-    tail = set()
-
-    def mark_tail(name):
-        n = producer.get(name)
-        if n is not None and n.op_type in ("Concat", "Reshape", "Transpose"):
-            tail.add(name)
-            for x in n.input:
-                mark_tail(x)
-
-    mark_tail(model.graph.output[0].name)
-    swish = {}
-    skipped = set()
-    for n in original:
-        if n.op_type != "Mul":
-            continue
-        for a, b in (n.input, list(reversed(n.input))):
-            sig = producer.get(b)
-            conv = producer.get(a)
-            if (
-                sig
-                and sig.op_type == "Sigmoid"
-                and sig.input[0] == a
-                and conv
-                and conv.op_type == "Conv"
-            ):
-                swish[a] = n.output[0]
-                skipped.update((sig.output[0], n.output[0]))
-                break
-    names = {"images"}
-    for n in original:
-        if n.output[0] not in skipped and n.output[0] not in tail:
-            names.add(swish.get(n.output[0], n.output[0]))
-    names.update(swish)
-    names = sorted(names)
+def calibrate(model, names, original, tail, skipped, size, coco_images, coco_annotations):
+    image_count = 5000
     instrument = copy.deepcopy(model)
     del instrument.graph.output[:]
     for i, name in enumerate(names):
@@ -143,6 +95,71 @@ def convert(source, coco_images, coco_annotations, output, report=None):
         scale = np.float32(max((hi - lo) / 255, 1e-12))
         zero = np.uint8(np.clip(np.rint(-lo / scale), 0, 255))
         params[name] = scale, zero
+    return params, images
+
+
+def convert(source, coco_images, coco_annotations, output, report=None, size=320, from_report=None):
+    expected = "bcb994c44386898f26617a273d98cd678ce6bb8afcc296dc825a0dd29e05a1da"
+    if hashlib.sha256(source.read_bytes()).hexdigest() != expected:
+        raise ValueError("Source differs from the verified ailia-models YOLOX-S export")
+    model = onnx.load(source)
+    model.graph.input[0].type.tensor_type.shape.dim[2].dim_value = size
+    model.graph.input[0].type.tensor_type.shape.dim[3].dim_value = size
+    boxes = sum((size // stride) ** 2 for stride in (8, 16, 32))
+    model.graph.output[0].type.tensor_type.shape.dim[1].dim_value = boxes
+    del model.graph.value_info[:]
+    model = onnx.shape_inference.infer_shapes(model)
+    original = list(model.graph.node)
+    producer = {o: n for n in original for o in n.output}
+    arrays = {v.name: nh.to_array(v) for v in model.graph.initializer}
+    # Keep only detection formatting in FLOAT (box coordinates and scores have
+    # intentionally different scales). Backbone and neck boundaries use UINT8.
+    tail = set()
+
+    def mark_tail(name):
+        n = producer.get(name)
+        if n is not None and n.op_type in ("Concat", "Reshape", "Transpose"):
+            tail.add(name)
+            for x in n.input:
+                mark_tail(x)
+
+    mark_tail(model.graph.output[0].name)
+    swish = {}
+    skipped = set()
+    for n in original:
+        if n.op_type != "Mul":
+            continue
+        for a, b in (n.input, list(reversed(n.input))):
+            sig = producer.get(b)
+            conv = producer.get(a)
+            if (
+                sig
+                and sig.op_type == "Sigmoid"
+                and sig.input[0] == a
+                and conv
+                and conv.op_type == "Conv"
+            ):
+                swish[a] = n.output[0]
+                skipped.update((sig.output[0], n.output[0]))
+                break
+    names = {"images"}
+    for n in original:
+        if n.output[0] not in skipped and n.output[0] not in tail:
+            names.add(swish.get(n.output[0], n.output[0]))
+    names.update(swish)
+    names = sorted(names)
+    if from_report:
+        data = json.loads(from_report.read_text())
+        # The original bundled 320 report predates the input_size field.
+        if data["source_sha256"] != expected or data.get("input_size", 320) != size:
+            raise ValueError("Calibration source or input size mismatch")
+        if set(data["parameters"]) != set(names):
+            raise ValueError("Calibration tensor names differ from the source graph")
+        params = {k: (np.float32(s), np.uint8(z)) for k, (s, z) in data["parameters"].items()}
+    else:
+        params, images = calibrate(
+            model, names, original, tail, skipped, size, coco_images, coco_annotations
+        )
     nodes = []
     constants = list(model.graph.initializer)
     serial = 0
@@ -233,6 +250,15 @@ def convert(source, coco_images, coco_annotations, output, report=None):
     model = onnx.version_converter.convert_version(model, 13)
     onnx.checker.check_model(model, full_check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
+    if from_report:
+        payload = model.SerializeToString()
+        if hashlib.sha256(payload).hexdigest() != data["model_sha256"]:
+            raise ValueError(
+                "Model hash differs from the calibration report. Check package versions."
+            )
+        output.write_bytes(payload)
+        print(output, data["model_sha256"])
+        return
     onnx.save(model, output)
     record = {
         "calibration": "COCO val2017 (all 5000 images)",
@@ -251,6 +277,8 @@ def convert(source, coco_images, coco_annotations, output, report=None):
         "parameters": {k: [float(s), int(z)] for k, (s, z) in params.items()},
         "note": "UINT8 feature maps; Conv FLOAT epilogues fuse on NPU. Kernel fallbacks require profiling.",
     }
+    if size != 320:
+        record["input_size"] = size
     report = report or output.with_suffix(".calibration.json")
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps(record, indent=2))
@@ -259,8 +287,19 @@ def convert(source, coco_images, coco_annotations, output, report=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for name in ("source", "coco-images", "coco-annotations", "output"):
-        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--size", type=int, choices=(320, 640), default=320)
+    parser.add_argument("--coco-images", type=Path)
+    parser.add_argument("--coco-annotations", type=Path)
     parser.add_argument("--report", type=Path, help="Calibration record destination")
+    parser.add_argument(
+        "--from-report", type=Path, help="Reuse saved parameters and verify the ONNX hash"
+    )
     args = parser.parse_args()
-    convert(args.source, args.coco_images, args.coco_annotations, args.output, args.report)
+    if args.from_report:
+        if args.coco_images or args.coco_annotations or args.report:
+            parser.error("--from-report cannot be combined with COCO inputs or --report")
+    elif not (args.coco_images and args.coco_annotations):
+        parser.error("Provide --from-report or both --coco-images and --coco-annotations")
+    convert(**vars(args))
