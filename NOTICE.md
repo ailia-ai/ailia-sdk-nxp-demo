@@ -92,9 +92,17 @@ contain the SDK terms. `licenses/oss/` preserves the notices shipped with
 the SDK Python package. A valid SDK license is required; no license key is
 included. Public repository access does not remove the SDK license terms.
 
-NXP's Neutron driver and ONNX Runtime are not redistributed here; use the
-versions provided by the target BSP under their respective license terms.
 No blanket license for the SDK binary or NXP components is granted by this repository.
+
+## NXP Neutron
+
+The ailia SDK uses NXP's i.MX 95 [NeutronDriver.h](https://github.com/nxp-imx/neutron/blob/lf-6.18.20_2.0.0/imx95/include/NeutronDriver.h)
+(Copyright 2022-2025 NXP) under the [BSD 3-Clause License](licenses/LICENSE_NEUTRON.txt).
+The license text is copied from [NXP's Neutron repository](https://github.com/nxp-imx/neutron/blob/lf-6.18.20_2.0.0/LICENSE-BSD-3.txt).
+
+This demo does not redistribute any NXP-provided binaries. Use the Neutron
+driver and ONNX Runtime supplied by the target BSP under their respective
+license terms.
 
 ## Gemma 4 E2B and E4B
 
