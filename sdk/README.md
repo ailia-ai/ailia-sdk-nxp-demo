@@ -24,7 +24,7 @@ Each reduction tile covers at most 2048 columns. Row batches are sized
 to keep each quantized input tile within 192 KiB. Split products are
 accumulated in INT32 before applying the output multiplier.
 Mixed Attention segments retain exact FP32 Softmax/QuantizeLinear fusion.
-Source-file hashes are recorded in the model manifests.
+The Depth Anything V2 and Grounding DINO manifests record the SDK revision and binary SHA-256.
 The bundled integer models require this runtime; replace models and library
 together. Dedicated static-QDQ MatMul/Conv NPU pattern recognition was removed.
 This is not the public pip SDK binary. See `../NOTICE.md` and the SDK terms
