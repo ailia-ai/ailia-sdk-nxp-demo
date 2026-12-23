@@ -4,7 +4,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from queue import Queue
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from scenes import speech
@@ -24,12 +23,14 @@ class SpeechTests(unittest.TestCase):
             paths.update(names)
         self.assertEqual(paths, set(speech.ASSETS))
 
-    def test_environments_follow_highest_id(self):
-        sdk = SimpleNamespace(
-            get_environment_count=lambda: 3,
-            get_environment=lambda i: SimpleNamespace(id=[0, 7, 2][i]),
-        )
-        self.assertEqual([speech.environment(sdk, b) for b in ("sdk", "npu", "neon")], [0, 8, 9])
+    @patch("scenes.speech.prepare", return_value=["encoder", "decoder", "vad"])
+    def test_whisper_environment_ids(self, prepare):
+        api = Mock()
+        with patch.dict("sys.modules", {"ailia_speech": api}):
+            for backend, env_id in (("sdk", 0), ("neon", 99), ("npu", 100)):
+                with self.subTest(backend=backend):
+                    speech.open_model(Path("."), "tiny", backend, False, False, Mock())
+                    self.assertEqual(api.Whisper.call_args.kwargs["env_id"], env_id)
 
     @patch("scenes.speech.urllib.request.urlopen")
     def test_cache_and_incomplete_download(self, request):
