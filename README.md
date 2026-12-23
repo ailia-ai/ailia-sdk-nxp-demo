@@ -397,6 +397,9 @@ PYTHONPATH=./python python3 scripts/benchmark_vit.py --backend ailia_npu --outpu
 ## ailia Speech / Whisper
 
 Choose **Speech2Text** to transcribe audio with **Large V3 Turbo** on **Neutron NPU** by default.
+Whisper uses fixed `env_id` values of `100` for Neutron NPU, `99` for NEON CPU and `0` for ailia SDK CPU.
+If you are upgrading, rerun `python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia` to install the matching Speech library.
+
 The first run downloads the selected model and Silero VAD. Allow 13 GB for Large or 6.5 GB for Large V3.
 
 - **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV up to 30 seconds long.

@@ -11,6 +11,7 @@ import numpy as np
 
 from scenes import ROOT, audio
 
+ENV_IDS = {"sdk": 0, "neon": 99, "npu": 100}
 MODELS = {
     "tiny": "Tiny",
     "base": "Base",
@@ -79,21 +80,13 @@ def prepare(folder, paths, report):
     return [str(path) for path in files]
 
 
-def environment(sdk, backend):
-    if backend == "sdk":
-        return 0
-    last = max(sdk.get_environment(i).id for i in range(sdk.get_environment_count()))
-    return last + {"npu": 1, "neon": 2}[backend]
-
-
 def open_model(folder, model, backend, live, speakers, send):
-    import ailia
     import ailia_speech as speech
 
     files = prepare(folder, assets(model, speakers), lambda msg: send(("status", msg)))
     send(("status", f"Loading Whisper {MODELS[model]}…"))
     engine = speech.Whisper(
-        env_id=environment(ailia, backend),
+        env_id=ENV_IDS[backend],
         memory_mode=11,
         flags=speech.AILIA_SPEECH_FLAG_LIVE if live else 0,
         callback=lambda text: send(("preview", text)),

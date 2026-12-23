@@ -53,10 +53,18 @@ For a virtual environment, omit `--package-dir` and use that environment's Pytho
 ## ailia Speech
 
 The installer also replaces `libailia_speech.so` in `ailia_speech`.
-The i.MX95 backend includes the model loading optimizations and configurable
-CMA allocation from `ailia-speech` revision `c9a4b126`.
-Whisper uses the highest SDK environment ID plus one for Neutron and plus two for NEON.
-The standard SDK CPU option uses environment 0.
+The i.MX95 binary was built from `ailia-speech` revision `5d396a93` with
+GCC 15.2 and `BUILD_NEUTRON=ON`. It retains configurable CMA allocation.
+Whisper uses fixed environment IDs independent of SDK enumeration.
+
+| Backend | `env_id` |
+| --- | ---: |
+| ailia SDK CPU | 0 |
+| NEON CPU | 99 |
+| Neutron NPU | 100 |
+
+Install the updated Speech library together with the demo code.
+Earlier builds derived the Whisper IDs from the highest SDK environment ID.
 
 ## ailia LLM
 
