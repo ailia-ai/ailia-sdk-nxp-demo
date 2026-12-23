@@ -32,6 +32,7 @@ def main():
     libraries = [
         (package, "libailia.so"),
         (llm, "libailia_llm.so"),
+        (package.parent / "ailia_voice", "libailia_voice.so"),
         (package.parent / "ailia_speech", "libailia_speech.so"),
     ]
     if args.install_npu:

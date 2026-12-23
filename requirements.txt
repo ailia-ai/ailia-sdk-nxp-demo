@@ -3,5 +3,6 @@
 ailia==1.7.0.0
 ailia-llm==1.5.3
 ailia-speech==1.6.1
+ailia-voice==1.7.0.0
 ailia-tokenizer==1.7.0
 numpy>=1.24,<3

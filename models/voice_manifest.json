@@ -1,0 +1,98 @@
+{
+  "gpt-sovits-v2-pro/cnhubert.onnx": {
+    "bytes": 377745020,
+    "sha256": "558e4aabf7a7d1ef8ad89c0983a4a6413f9f4489232a35b4c1d455575f6cc242"
+  },
+  "gpt-sovits-v2-pro/sv.onnx": {
+    "bytes": 182585107,
+    "sha256": "65ed136ed88da0bffee2f0cff9f80bbbe27885a1b5b8b1b2cf29c13d368d3765"
+  },
+  "gpt-sovits-v2-pro/t2s_encoder.onnx": {
+    "bytes": 11495989,
+    "sha256": "6ca2994b4fc2f60db2d92556eb3ca4210fbf978dc6072bcad3bc0a5bf2a5d75a"
+  },
+  "gpt-sovits-v2-pro/t2s_fsdec.onnx": {
+    "bytes": 307479296,
+    "sha256": "b8975481e2d44dac698220a3bb461370889ccf0032b77e0101f6bf1398464d7c"
+  },
+  "gpt-sovits-v2-pro/t2s_sdec.opt.onnx": {
+    "bytes": 307005477,
+    "sha256": "68c6d909bf021136f4752680ef71832b556325c12c22d33b92ba653fb9deded0"
+  },
+  "gpt-sovits-v2-pro/vits.onnx": {
+    "bytes": 262743087,
+    "sha256": "2928b75d8eb680513fa31664bba772b3f7c812b1ff6affb3d40578c70368e0de"
+  },
+  "gpt-sovits/reference_audio_girl.wav": {
+    "bytes": 226298,
+    "sha256": "8af474a35ab4aebaadda5a20d626c44830d5987880e54e10fc645eb73d568743"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/COPYING": {
+    "bytes": 5865,
+    "sha256": "f4eca42ebd930e2c6e57fca58319d989bebcd1510cb7714b149c50f5425135ea"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/char.bin": {
+    "bytes": 262496,
+    "sha256": "888ee94c5a8a7a26d24ab3f1b7155441351954fd51ea06b4a2f78bd742492b2f"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/left-id.def": {
+    "bytes": 77672,
+    "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/matrix.bin": {
+    "bytes": 3792262,
+    "sha256": "62fd16b4f64c851d5dc352ef0d5740c5fc83ddc7c203b2b0b1fc5271969a14ce"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/pos-id.def": {
+    "bytes": 1923,
+    "sha256": "3460aa742053085af47cdfc889a1e0e6f557e89b406e501ba81c9ccc286de0c7"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/rewrite.def": {
+    "bytes": 7457,
+    "sha256": "7f7c8dfbfe24092e8a149a9b6e0a3a7f1c2cf37d6c3dc29d1cccc6c004da9c1c"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/right-id.def": {
+    "bytes": 77672,
+    "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/sys.dic": {
+    "bytes": 103073776,
+    "sha256": "ca57d9029691a70a5dfb99afc2844180256161d7130da65b1a867510e129b9a6"
+  },
+  "open_jtalk/open_jtalk_dic_utf_8-1.11/unk.dic": {
+    "bytes": 5690,
+    "sha256": "ce97851ecda075914fa3ffe7294a1ab34ee4f6d56ba6bf9197d74143b5dffbfe"
+  },
+  "qwen3-tts-streaming/qwen3_tts_code_predictor_0.6B_fp16.onnx": {
+    "bytes": 289943511,
+    "sha256": "e3026ef6199e1878febcf3bd02903a064e3e54c2d35c5a8a1342f21f5b68501c"
+  },
+  "qwen3-tts-streaming/qwen3_tts_codec_embedding_0.6B_fp16.onnx": {
+    "bytes": 69208766,
+    "sha256": "59efa427d124bb7c3847ea59e48707f7a0cb7e2512f1b191b02aba502f5f4920"
+  },
+  "qwen3-tts-streaming/qwen3_tts_decoder_window_0.6B_fp16.onnx": {
+    "bytes": 228371247,
+    "sha256": "5aebf00a138f3249bef3ba884eff475c5e1719389d180be25b60ab42cb7e18d8"
+  },
+  "qwen3-tts-streaming/qwen3_tts_encoder_0.6B.onnx": {
+    "bytes": 228417222,
+    "sha256": "8cf9f6522ea8c32ef133a201d925bf408cc59d6823faac046aef460d0e22bcf2"
+  },
+  "qwen3-tts-streaming/qwen3_tts_prompt_0.6B_fp16.onnx": {
+    "bytes": 647509461,
+    "sha256": "b4305d34c100459955fb4bf0b4fa978df37b8dd8c40796c123e0343f781e06f7"
+  },
+  "qwen3-tts-streaming/qwen3_tts_talker_0.6B_static_fp16.onnx": {
+    "bytes": 887697781,
+    "sha256": "fde720c14a07d615bf945a4db432463511531f358484ad820e9f6a86c77091dd"
+  },
+  "qwen3-tts/merges.txt": {
+    "bytes": 1671853,
+    "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+  },
+  "qwen3-tts/vocab.json": {
+    "bytes": 3080118,
+    "sha256": "97dfe4fe392c23cda68fe01c60babe50a57c894fc0cf44d02c4048ad283499c3"
+  }
+}
