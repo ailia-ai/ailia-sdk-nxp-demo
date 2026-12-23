@@ -3,11 +3,11 @@
 `linux/arm64-v8a/libailia.so`: ailia SDK 1.7 (NXP NPU対応版), Linux ARM64.
 Includes NEON INT8 MatMul packing and 4×4/4×8 tiles, plus the batched FP32
 2×2 MatMul path used by SAM 2 RoPE.
-Also includes spatial ConvInteger, compressed fixed weights, fused UINT8
+Also includes spatial ConvInteger, packed fixed weights, fused UINT8
 epilogues/lookup tables, and native integer feature-map operations.
 CPU 2D ConvInteger uses bounded spatial tiles, shared NEON SDOT kernels and
 cached fixed weights, with exact INT32 accumulation and zero-point correction.
-SDK revision `f0d74fc044` uses dynamic integer fusion, direct SDOT packing
+SDK revision `8c46edade2` uses dynamic integer fusion, direct SDOT packing
 and shape-based dispatch. The SDK shares a bounded Neutron buffer across
 networks and runs layers that exceed its capacity on the CPU.
 See [Neutron CMA memory](../README.md#neutron-cma-memory) for configuration.
@@ -19,9 +19,12 @@ Constant and dynamic quantization coefficients share this execution policy
 and CPU kernel, including ordered FLOAT/FP16/UINT8 output conversion.
 Standalone CPU MatMulInteger caches packed constant weights and shares the direct
 NEON RHS packer; dynamic weights and zero points remain per-inference inputs.
-This build includes persistent compressed fixed INT8 weights
-and exact FP32 Softmax/QuantizeLinear fusion inside mixed Attention segments.
-Source-file hashes are recorded in the model manifests.
+Neutron uses four streams of 32 rows each for INT8 and INT4 weights.
+Each reduction tile covers at most 2048 columns. Row batches are sized
+to keep each quantized input tile within 192 KiB. Split products are
+accumulated in INT32 before applying the output multiplier.
+Mixed Attention segments retain exact FP32 Softmax/QuantizeLinear fusion.
+The Depth Anything V2 and Grounding DINO manifests record the SDK revision and binary SHA-256.
 The bundled integer models require this runtime; replace models and library
 together. Dedicated static-QDQ MatMul/Conv NPU pattern recognition was removed.
 This is not the public pip SDK binary. See `../NOTICE.md` and the SDK terms

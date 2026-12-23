@@ -27,24 +27,9 @@
     "dynamic_matmuls": 24,
     "dynamic_execution": "standard ONNX fixed QuantizeLinear on both dynamic operands, MatMulInteger, Cast, Mul; ailia NPU uses uncompressed row tiles",
     "implicit_float_quantization": false,
-    "source_revision": "f0d74fc0446775f755de348f066059f977c0a592",
-    "sdk_sha256": "bcc3ea927f8132f1ee82d098f9e01bcd2d74662d06964ef38977faca79a69eab",
-    "source_state": "Per-library Neutron CMA allocation, serialized driver access and per-layer CPU fallback",
-    "source_files": {
-      "library/npu/neutron/NeutronComposite.h": "6b8e2ace253dbe852fc059878e765e016e3431d2804abe7b44820c9e10cf23da",
-      "library/npu/neutron/NeutronInt8Gemm.cpp": "d08984e058a2457e8c83d35c9e6c34d540c699285a3251feeec9738f8bba62b0",
-      "library/npu/neutron/NeutronInt8Gemm.h": "d79768780b2ce510cfbf0a7131bc15a70c9681ad8ce2d76557757e40c1c29483",
-      "library/npu/neutron/NeutronQdqSoftmax.h": "b4923780d3d58a44d258993e31d8da84e7ce253d08230972896ef7465ab62615",
-      "library/npu/neutron/NeutronScaledInteger.h": "9f4e427d89b5b766cc31bd30e07fb71f1e8ed9d2dec975113f73ac011e132677",
-      "library/npu/neutron/NeutronMatMulNBits.cpp": "ad9782b334a35d7a249dbcd04040224464d047ce95ddc12e6df94a29e0f05520",
-      "library/npu/neutron/NeutronRegionOrder.h": "9ea969eb7a1f1b49a78ec86a48c8e17c4d97d31a78229b24f46af9ab0f6bd57e",
-      "library/npu/neutron/NeutronSegmentBuilder.cpp": "b4446a31d6af09dcbca731a025c901551cb718d978d42cd6676338e9481f49ae",
-      "library/npu/neutron/NeutronResource.h": "7e34b30ce54dd1b92b9b4bfddfb3ecd1c9520cb21c29aefbc60c582c0313c52e",
-      "library/npu/neutron/NeutronResource.cpp": "97e6b94c94a56a2bb93a4b6ec27b5e11be78a846268a6da1216ca3be36b7fc9a",
-      "library/npu/neutron/NeutronPacking.cpp": "1caa2f169d5610c3acb7d759f9130ed8e644b71e61599a6038d764a2db846516",
-      "library/npu/neutron/NeutronConvInteger.h": "e80dfb77bf5ccc5babaa4c85e58a2ab6ad4b09b68fea77a48f4de424ce20308a",
-      "library/npu/neutron/NeutronEnvironment.cpp": "eb59397a45d3fe02ccafaf0029ea21f1749eff462861a451e8218dae61c76ef8"
-    },
+    "source_revision": "8c46edade25bd04c5da80a1f01de18bb36467887",
+    "sdk_sha256": "48cd0547063e4e2d10b5f8f99cc621c6fbd8c8c89b8e4e0d9e890f486288ff74",
+    "source_state": "Fixed Neutron weight tiling with row batches sized by the reduction tile width",
     "convolution_npu": true
   },
   "models": {
