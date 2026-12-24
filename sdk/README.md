@@ -90,6 +90,6 @@ size does not affect inference.
 ## ailia Voice
 
 `linux/arm64-v8a/libailia_voice.so` was built from ailia Voice revision
-`6a6a2a0a` with `BUILD_NEUTRON=ON` for Linux ARM64. Use the ailia Voice
+`632d4269` with `BUILD_NEUTRON=ON` for Linux ARM64. Use the ailia Voice
 1.7.0.0 Python package with the bundled ailia SDK. Voice uses environment
 IDs 0 (ailia CPU), 99 (NEON CPU) and 100 (Neutron NPU).

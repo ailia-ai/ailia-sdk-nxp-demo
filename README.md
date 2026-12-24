@@ -457,8 +457,8 @@ change the backend, switch models or close the demo.
 | NEON CPU | `--backend neon` | 99 |
 | ailia CPU | `--backend ailia_cpu` | 0 |
 
-Neutron accelerates selected prefill projections and parts of the GPT-SoVITS
-waveform generator. The other operations run on the CPU. See
+Neutron accelerates selected prefill projections and waveform convolutions
+in GPT-SoVITS V2 Pro and Qwen3-TTS. The remaining operations run on the CPU. See
 [Neutron CMA memory](#neutron-cma-memory) if memory is limited.
 
 To upgrade an existing installation, install the Voice package, then copy
