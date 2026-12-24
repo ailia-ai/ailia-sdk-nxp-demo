@@ -125,3 +125,15 @@ The bundled ARM64 speech runtime uses the ailia license.
 `fonts/ipagp.ttf` is distributed unmodified from the
 [IPAfont 003.03 package](https://moji.or.jp/wp-content/ipafont/IPAfont/IPAfont00303.zip)
 under the [IPA Font License Agreement v1.0](licenses/IPA_Font_License_Agreement_v1.0.txt).
+
+## ailia Voice
+
+The text-to-speech scenes download the GPT-SoVITS V2 Pro and Qwen3-TTS Base
+0.6B ONNX models and the sample `reference_audio_girl.wav` from ailia-models.
+See [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) and
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS). The corresponding notices
+are in `licenses/LICENSE_GPT_SOVITS` and `licenses/LICENSE_QWEN3_TTS`.
+Japanese text processing uses Open JTalk and MeCab. See
+`licenses/LICENSE_OPENJTALK`, `licenses/LICENSE_MECAB` and the dictionary's
+`COPYING` file. The ailia Voice Python package includes additional notices
+under `ailia_voice/oss/`.

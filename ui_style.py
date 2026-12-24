@@ -29,7 +29,7 @@ def category_color(label):
 def stylesheet(font, touch):
     return f"""
         window {{ background: #101820; color: #ecf3f8; }}
-        label, entry, treeview, menuitem {{ font-size: {font}px; }}
+        label, entry, treeview, textview, menuitem {{ font-size: {font}px; }}
         button, combobox {{ font-size: {font}px; }}
         button, entry {{ min-height: {touch - 16}px; padding: 8px 12px; }}
         button {{ background-image: none; background-color: #e8eef4; color: #14202b;

@@ -19,6 +19,7 @@ from scenes import default_image, image_source, model_revision
 from scenes.depth_anything_v2_inputs import colorize
 from scenes.gemma import MODES as CHAT_MODES
 from scenes.grounding_dino_inputs import DEFAULT_PROMPT
+from scenes.voice import MODELS as VOICE_MODELS
 from ui_style import category_color, layout_metrics, stylesheet
 
 
@@ -71,10 +72,10 @@ def main():
     parser.add_argument("--image", type=Path)
     parser.add_argument("--windowed", action="store_true", help="Maximized window (default)")
     parser.add_argument("--gemma-size", choices=("E2B", "E4B"), default="E2B")
-    parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp"), default="ailia_npu")
+    parser.add_argument("--backend", choices=(*BACKENDS, "llama.cpp", "neon"), default="ailia_npu")
     parser.add_argument(
         "--model",
-        choices=("sam", "grounding", "depth", "yolox", "vit", "speech", *CHAT_MODES),
+        choices=("sam", "grounding", "depth", "yolox", "vit", "speech", *VOICE_MODELS, *CHAT_MODES),
         default="yolox",
     )
     parser.add_argument("--caption", default=DEFAULT_PROMPT, help="Grounding DINO detection prompt")
@@ -97,7 +98,15 @@ def main():
         type=Path,
         help="Save this application window after a completed action (diagnostics)",
     )
+    parser.add_argument("--synthesize", help="Synthesize this Japanese text at startup")
     args = parser.parse_args()
+    voice = args.model in VOICE_MODELS
+    if args.backend == "neon" and not voice:
+        parser.error("--backend neon requires --model gpt-sovits or qwen3-tts")
+    if args.synthesize is not None and not voice:
+        parser.error("--synthesize requires --model gpt-sovits or qwen3-tts")
+    if voice and args.backend.startswith("ort_"):
+        parser.error("Voice supports --backend ailia_cpu, neon or ailia_npu")
     if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
         parser.error("llama.cpp requires --model llm, vlm, alm or tool")
     speech = args.model == "speech"
@@ -110,7 +119,7 @@ def main():
     if args.model != "sam":
         args.bedroom = args.autoplay_bedroom = False
     chat_image = args.image if args.model == "vlm" else None
-    if speech or args.model in CHAT_MODES:
+    if speech or voice or args.model in CHAT_MODES:
         args.image = default_image("yolox")
         args.camera = args.video_input = None
     if args.image is None:
@@ -123,6 +132,7 @@ def main():
 
     from scenes.chat import ChatPanel
     from scenes.speech_panel import SpeechPanel
+    from scenes.voice_panel import VoicePanel
 
     class Demo(Gtk.Window):
         def __init__(self):
@@ -130,7 +140,7 @@ def main():
             self.set_default_size(1280, 720)
             self.connect("destroy", self.shutdown)
             self.points, self.mask, self.busy = [], None, False
-            self.model = "yolox" if speech or args.model in CHAT_MODES else args.model
+            self.model = "yolox" if speech or voice or args.model in CHAT_MODES else args.model
             self.detections = []
             self.depth = None
             self.results = {}
@@ -159,7 +169,7 @@ def main():
             self.image_path = str(args.image.resolve())
             if args.bedroom:
                 self.image_path = str(Path(__file__).parent / "images" / "bedroom" / "00000.jpg")
-            self.backend = "ailia_npu" if args.backend == "llama.cpp" else args.backend
+            self.backend = "ailia_npu" if args.backend in ("llama.cpp", "neon") else args.backend
             self.runner = RuntimeWorker(args.models)
             self.pending_jobs = []
             self.css = Gtk.CssProvider()
@@ -179,7 +189,7 @@ def main():
             self.model_selector.append("depth", "Depth Anything V2")
             self.model_selector.append("vit", "ViT-B/16 INT4")
             self.model_selector.append("speech", "Speech2Text")
-            for key, label in CHAT_MODES.items():
+            for key, label in {**VOICE_MODELS, **CHAT_MODES}.items():
                 self.model_selector.append(key, label)
             self.model_selector.set_active_id(args.model)
             self.model_selector.connect("changed", self.select_scene)
@@ -214,6 +224,12 @@ def main():
             if speech and args.backend == "ailia_cpu":
                 self.speech.backend.set_active_id("neon")
             self.pages.add_named(self.speech, "speech")
+            self.voice = VoicePanel(self, args.models, self.snapshot if args.snapshot else None)
+            if voice:
+                self.voice.backend.set_active_id(
+                    {"ailia_cpu": "sdk", "neon": "neon", "ailia_npu": "npu"}[args.backend]
+                )
+            self.pages.add_named(self.voice, "voice")
             source_bar = Gtk.Box(spacing=8)
             self.mode_buttons = {}
             for mode, label in (("image", "Image"), ("video", "Video"), ("camera", "Camera")):
@@ -436,8 +452,11 @@ def main():
             self.maximize()
             GLib.timeout_add(30, self.poll)
             GLib.timeout_add(30, self.poll_capture)
-            if speech or args.model in CHAT_MODES:
+            if speech or voice or args.model in CHAT_MODES:
                 self.select_scene(self.model_selector)
+                if args.synthesize is not None:
+                    self.voice.buffer.set_text(args.synthesize)
+                    GLib.idle_add(self.voice.run)
             elif self.input_mode == "camera":
                 self.start_camera()
             elif self.autoplay_pending:
@@ -898,12 +917,20 @@ def main():
                 self.chat.close()
             if key != "speech":
                 self.speech.close()
-            self.compare_button.set_visible(not chat and key != "speech")
-            if chat or key == "speech":
+            if key not in VOICE_MODELS:
+                self.voice.close()
+            auxiliary = chat or key == "speech" or key in VOICE_MODELS
+            self.compare_button.set_visible(not auxiliary)
+            if auxiliary:
                 self.stop_capture()
                 self.runner.close()
                 self.pending_jobs.clear()
                 self.busy = False
+                if key in VOICE_MODELS:
+                    self.voice.select(key)
+                    self.pages.set_visible_child_name("voice")
+                    self.title_label.set_text("Text to Speech  /  i.MX95")
+                    return
                 if key == "speech":
                     self.pages.set_visible_child_name("speech")
                     self.title_label.set_text("Whisper  /  i.MX95")
@@ -1197,6 +1224,7 @@ def main():
 
         def shutdown(self, *_):
             self.closing = True
+            self.voice.close()
             self.speech.close()
             self.chat.close()
             if self.capture is not None:

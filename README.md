@@ -1,6 +1,6 @@
-# ailia Vision, Speech and LLM / i.MX95 Demo
+# ailia Vision, Speech, Voice and LLM / i.MX95 Demo
 
-Run vision, speech recognition and on-device chat demos on the i.MX95.
+Run vision, speech recognition, text-to-speech and chat demos on the i.MX95.
 Choose a model from the upper-left menu. The demo opens with YOLOX-S 320 on the ailia NPU.
 
 | YOLOX-S 320 | SAM 2.1 Tiny |
@@ -10,6 +10,8 @@ Choose a model from the upper-left menu. The demo opens with YOLOX-S 320 on the 
 | ![Grounding DINO detection](screenshot/grounding-dino.png) | ![Depth Anything V2 metric depth](screenshot/depth-anything-v2.png) |
 | **ViT-B/16 INT4** | **Whisper** |
 | ![ViT-B/16 INT4 classification](screenshot/vit.png) | ![Whisper speech recognition](screenshot/speech.png) |
+| **GPT-SoVITS V2 Pro** | **Qwen3-TTS 0.6B** |
+| ![GPT-SoVITS Japanese speech synthesis](screenshot/gpt-sovits.png) | ![Qwen3-TTS Japanese speech synthesis](screenshot/qwen3-tts.png) |
 | **Gemma 4 E2B** | |
 | ![Gemma 4 E2B answering a question on the i.MX95 Neutron NPU](screenshot/llm.png) | |
 
@@ -18,7 +20,7 @@ Choose a model from the upper-left menu. The demo opens with YOLOX-S 320 on the 
 - i.MX95, HDMI display, and mouse
 - NXP i.MX Distro `6.18-wrynose` (Linux ARM64, Weston/Wayland)
 - Python 3, NumPy, OpenCV, GTK3, PyGObject, and Cairo
-- `ailia==1.7.0.0`, `ailia-llm==1.5.3`, `ailia-speech==1.6.1`, `ailia-tokenizer==1.7.0`, and a valid ailia license
+- `ailia==1.7.0.0`, `ailia-llm==1.5.3`, `ailia-speech==1.6.1`, `ailia-voice==1.7.0.0`, `ailia-tokenizer==1.7.0`, and a valid ailia license
 - NXP ONNX Runtime `1.24.3` and the Neutron driver supplied with the BSP
 
 The bundled SDK targets this BSP (`GLIBC_2.43`, `GLIBCXX_3.4.32`, and `CXXABI_1.3.15`).
@@ -34,7 +36,7 @@ cd ailia-sdk-nxp-demo
 sha256sum -c SHA256SUMS
 python3 scripts/download_models.py
 
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-tokenizer==1.7.0
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-voice==1.7.0.0 ailia-tokenizer==1.7.0
 ```
 
 To save the original pip libraries, run this before the NPU installation:
@@ -51,7 +53,7 @@ python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
 The launcher downloads missing SAM 2.1 auxiliary files and the ViT INT4 model from ailia-models, verifies their SHA-256 hashes and caches them in `models/`.
-Whisper and Gemma download their weights on first use. Keep Grounding DINO's ONNX file and its `.dataNN` weight files together.
+Whisper, Voice and Gemma download their weights on first use. Keep Grounding DINO's ONNX file and its `.dataNN` weight files together.
 See [calibration records](calibration/) for the four calibrated vision models.
 
 ### License
@@ -73,6 +75,8 @@ Use the title bar to close it. When launching over SSH, set `XDG_RUNTIME_DIR` an
 | [Depth Anything V2](#depth-anything-v2) | `sh launch.sh --model depth` | Estimate indoor distances in meters. |
 | [ViT-B/16 INT4](#vit-b16-int4) | `sh launch.sh --model vit` | Show the top five ImageNet predictions. |
 | [Whisper](#ailia-speech--whisper) | `sh launch.sh --model speech` | Transcribe a WAV file or microphone input. |
+| [GPT-SoVITS V2 Pro](#ailia-voice) | `sh launch.sh --model gpt-sovits` | Synthesize Japanese text at 32 kHz. |
+| [Qwen3-TTS 0.6B](#ailia-voice) | `sh launch.sh --model qwen3-tts` | Synthesize Japanese text at 24 kHz. |
 | [Gemma 4 E2B / E4B](#ailia-llm--gemma-4) | `sh launch.sh --model llm` | Chat, analyze images or audio, and use tools. |
 
 ### Vision controls
@@ -426,6 +430,46 @@ VAD off and diarization off. Both benchmarks exclude model loading and WAV file 
 - ailia Speech (`c10b3038`) measures `ailiaSpeechTranscribe` with greedy decoding.
 - NXP ONNX Runtime 1.24.3 uses `CPUExecutionProvider`. The [ailia-models Whisper sample](https://github.com/ailia-ai/ailia-models/blob/35a19ec2ed4db1bfa6bcb10334f93fa74b471b17/audio_processing/whisper/whisper.py) uses `--onnx --ailia_audio -b` plus `--fp16` for Medium and Large V3 Turbo. ORT timings include mel preprocessing and Python decoding.
 
+## ailia Voice
+
+Select **GPT-SoVITS V2 Pro** or **Qwen3-TTS 0.6B**. Choose **Short**, **Medium**
+or **Long**, or enter Japanese text. Press **Synthesize** to generate audio.
+**Play** uses the default ALSA output through `aplay`. **Save WAV…** works
+without an audio device. The display shows the generated audio duration,
+synthesis time and real-time factor (RTF). RTF below 1 means synthesis
+took less time than playback.
+
+The first request downloads the [model files](models/voice_manifest.json)
+to `models/voice/`. Allow 1.6 GB for GPT-SoVITS including the Open JTalk
+dictionary and 2.4 GB for Qwen3-TTS. Both use the same Japanese reference
+recording and transcript. If the model does not fit on the SD card, the demo
+tries the system temporary directory instead. On i.MX95 this uses RAM and
+requires a new download after reboot. Use `--models` with a larger storage
+device for a persistent cache.
+
+The first synthesis includes reference processing.
+Repeated requests reuse the loaded model and reference until you cancel,
+change the backend, switch models or close the demo.
+
+| Backend | Launch option | Voice environment ID |
+| --- | --- | ---: |
+| Neutron NPU (default) | `--backend ailia_npu` | 100 |
+| NEON CPU | `--backend neon` | 99 |
+| ailia CPU | `--backend ailia_cpu` | 0 |
+
+Neutron accelerates selected prefill projections and waveform convolutions
+in GPT-SoVITS V2 Pro and Qwen3-TTS. The remaining operations run on the CPU. See
+[Neutron CMA memory](#neutron-cma-memory) if memory is limited.
+
+To upgrade an existing installation, install the Voice package, then copy
+the bundled libraries. The final command also starts synthesis.
+
+```sh
+python3 -m pip install --target ./python --no-deps ailia-voice==1.7.0.0
+python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
+sh launch.sh --model gpt-sovits --synthesize 'こんにちは。'
+```
+
 ## ailia LLM / Gemma 4
 
 Choose **E2B** or **E4B** with **llama.cpp** (CPU) or **ailia LLM NPU**. Speculative decoding (**MTP**) is off by default.
@@ -474,7 +518,12 @@ For one library, the default of 512 MiB usually works without configuration.
 | --- | --- | ---: |
 | `AILIA_NEUTRON_CMA_MIB` | ailia SDK (vision) | 512 MiB |
 | `AILIA_LLM_NEUTRON_CMA_MIB` | ailia LLM (Gemma) | 512 MiB |
+| `AILIA_VOICE_NEUTRON_CMA_MIB` | ailia Voice (text to speech) | 192 MiB for GPT-SoVITS, 320 MiB for Qwen3-TTS |
 | `AILIA_SPEECH_NEUTRON_CMA_MIB` | ailia Speech (Whisper) | 512 MiB |
+
+The Voice worker uses smaller buffers than the library default of 512 MiB
+to reduce allocation failures on the board. Projections that do not fit
+run on the CPU.
 
 Set the variables before launching the demo or opening the first model.
 When using multiple libraries in one process, set a size for each so that
