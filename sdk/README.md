@@ -38,7 +38,7 @@ Unneeded symbols have been stripped from this distribution copy.
 With the demo stopped, run these commands from the repository root on the i.MX95:
 
 ```sh
-python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-tokenizer==1.7.0
+python3 -m pip install --target ./python --no-deps ailia==1.7.0.0 ailia-llm==1.5.3 ailia-speech==1.6.1 ailia-voice==1.7.0.0 ailia-tokenizer==1.7.0
 python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
@@ -56,18 +56,27 @@ For a virtual environment, omit `--package-dir` and use that environment's Pytho
 ## ailia Speech
 
 The installer also replaces `libailia_speech.so` in `ailia_speech`.
-The i.MX95 binary was built from `ailia-speech` revision `5d396a93` with
-GCC 15.2 and `BUILD_NEUTRON=ON`. It retains configurable CMA allocation.
-Whisper uses fixed environment IDs independent of SDK enumeration.
+The i.MX95 binary was built from `ailia-speech` revision `5d3b9fc7` with
+GCC 11.4 and `BUILD_NEUTRON=ON`. It retains configurable CMA allocation.
 
-| Backend | `env_id` |
-| --- | ---: |
-| ailia SDK CPU | 0 |
-| NEON CPU | 99 |
-| Neutron NPU | 100 |
+## Speech and Voice quantization
 
-Install the updated Speech library together with the demo code.
-Earlier builds derived the Whisper IDs from the highest SDK environment ID.
+| Backend | `env_id` | Quantization mode |
+| --- | --- | --- |
+| ailia SDK CPU | 0 | NONE (0) |
+| NEON CPU | 0 | INT8 (1) |
+| Neutron NPU | -1 (AUTO) | INT8 (1) |
+
+[The demo](../scenes/quantization.py) sets the mode after instance creation
+and before opening the ONNX model. It uses the Python method
+`set_quantization_mode` when available. With the pinned packages it calls
+only `ailiaSpeechSetQuantizationMode` or `ailiaVoiceSetQuantizationMode`
+through `ctypes`, using the binding's own library handle and instance.
+
+AUTO uses Neutron for supported operations and NEON for the rest. If the
+driver or CMA buffer is unavailable, the INT8 runtime can run on NEON alone.
+Set `AILIA_SPEECH_QUANTIZATION_DEBUG=1` or `AILIA_VOICE_QUANTIZATION_DEBUG=1`
+before launching to check the selected implementation in the log.
 
 ## ailia LLM
 
@@ -90,6 +99,6 @@ size does not affect inference.
 ## ailia Voice
 
 `linux/arm64-v8a/libailia_voice.so` was built from ailia Voice revision
-`632d4269` with `BUILD_NEUTRON=ON` for Linux ARM64. Use the ailia Voice
-1.7.0.0 Python package with the bundled ailia SDK. Voice uses environment
-IDs 0 (ailia CPU), 99 (NEON CPU) and 100 (Neutron NPU).
+`d7a3d7d1` with GCC 11.4 and `BUILD_NEUTRON=ON` for Linux ARM64. Use the
+ailia Voice 1.7.0.0 Python package with the bundled ailia SDK and the
+[quantization settings above](#speech-and-voice-quantization).

@@ -101,17 +101,15 @@ def main():
     parser.add_argument("--synthesize", help="Synthesize this Japanese text at startup")
     args = parser.parse_args()
     voice = args.model in VOICE_MODELS
-    if args.backend == "neon" and not voice:
-        parser.error("--backend neon requires --model gpt-sovits or qwen3-tts")
+    speech = args.model == "speech"
+    if args.backend == "neon" and not (speech or voice):
+        parser.error("--backend neon requires --model speech, gpt-sovits or qwen3-tts")
     if args.synthesize is not None and not voice:
         parser.error("--synthesize requires --model gpt-sovits or qwen3-tts")
-    if voice and args.backend.startswith("ort_"):
-        parser.error("Voice supports --backend ailia_cpu, neon or ailia_npu")
+    if (speech or voice) and args.backend.startswith("ort_"):
+        parser.error("Speech and Voice support --backend ailia_cpu, neon or ailia_npu")
     if args.backend == "llama.cpp" and args.model not in CHAT_MODES:
         parser.error("llama.cpp requires --model llm, vlm, alm or tool")
-    speech = args.model == "speech"
-    if speech and args.backend.startswith("ort_"):
-        parser.error("Speech2Text supports --backend ailia_cpu or ailia_npu")
     if args.model in CHAT_MODES and args.backend.startswith("ort_"):
         parser.error("Chat supports --backend llama.cpp or ailia_npu")
     if args.autoplay_bedroom:
@@ -221,12 +219,11 @@ def main():
                 self.chat.backend.set_active_id("cpu")
             self.pages.add_named(self.chat, "chat")
             self.speech = SpeechPanel(self, args.models, self.snapshot if args.snapshot else None)
-            if speech and args.backend == "ailia_cpu":
-                self.speech.backend.set_active_id("neon")
             self.pages.add_named(self.speech, "speech")
             self.voice = VoicePanel(self, args.models, self.snapshot if args.snapshot else None)
-            if voice:
-                self.voice.backend.set_active_id(
+            if speech or voice:
+                panel = self.speech if speech else self.voice
+                panel.backend.set_active_id(
                     {"ailia_cpu": "sdk", "neon": "neon", "ailia_npu": "npu"}[args.backend]
                 )
             self.pages.add_named(self.voice, "voice")
