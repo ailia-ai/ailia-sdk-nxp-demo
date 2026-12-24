@@ -13,11 +13,10 @@ from pathlib import Path
 
 import numpy as np
 
-from scenes import ROOT
+from scenes import ROOT, quantization
 
 MODELS = {"gpt-sovits": "GPT-SoVITS V2 Pro", "qwen3-tts": "Qwen3-TTS 0.6B"}
 BACKENDS = {"npu": "Neutron NPU", "neon": "NEON CPU", "sdk": "ailia CPU"}
-ENV_IDS = {"npu": 100, "neon": 99, "sdk": 0}
 PRESETS = {
     "Short": "こんにちは。今日はいい天気ですね。",
     "Medium": "こんにちは。今日は新しいAIエンジンであるアイリアSDKを紹介します。",
@@ -102,8 +101,10 @@ def open_model(folder, model, backend, report):
         )
     is_gpt = model == "gpt-sovits"
     factory = voice.GPTSoVITSV2Pro if is_gpt else voice.Qwen3TTS
-    engine = factory(env_id=ENV_IDS[backend], num_thread=6, memory_mode=11)
+    env_id, mode = quantization.BACKENDS[backend]
+    engine = factory(env_id=env_id, num_thread=6, memory_mode=11)
     try:
+        quantization.set_quantization_mode(voice, engine, "ailiaVoiceSetQuantizationMode", mode)
         if is_gpt:
             gpt = folder / "gpt-sovits-v2-pro"
             engine.open(

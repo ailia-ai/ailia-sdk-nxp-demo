@@ -401,8 +401,13 @@ PYTHONPATH=./python python3 scripts/benchmark_vit.py --backend ailia_npu --outpu
 ## ailia Speech / Whisper
 
 Choose **Speech2Text** to transcribe audio with **Large V3 Turbo** on **Neutron NPU** by default.
-Whisper uses fixed `env_id` values of `100` for Neutron NPU, `99` for NEON CPU and `0` for ailia SDK CPU.
-If you are upgrading, rerun `python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia` to install the matching Speech library.
+Whisper and Voice share the [same quantization settings](sdk/README.md#speech-and-voice-quantization).
+Use `--backend ailia_npu` for automatic INT8 acceleration, `--backend neon` for
+CPU-only INT8, or `--backend ailia_cpu` for the standard SDK CPU path.
+Earlier versions of the Speech demo used `ailia_cpu` for NEON CPU.
+
+When upgrading, rerun `python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia`
+to install the matching Speech and Voice libraries. Keep the pip Python bindings unchanged.
 
 The first run downloads the selected model and Silero VAD. Allow 13 GB for Large or 6.5 GB for Large V3.
 
@@ -451,14 +456,15 @@ The first synthesis includes reference processing.
 Repeated requests reuse the loaded model and reference until you cancel,
 change the backend, switch models or close the demo.
 
-| Backend | Launch option | Voice environment ID |
-| --- | --- | ---: |
-| Neutron NPU (default) | `--backend ailia_npu` | 100 |
-| NEON CPU | `--backend neon` | 99 |
-| ailia CPU | `--backend ailia_cpu` | 0 |
+| Backend | Launch option | Environment | Quantization |
+| --- | --- | --- | --- |
+| Neutron NPU (default) | `--backend ailia_npu` | AUTO | INT8 |
+| NEON CPU | `--backend neon` | CPU | INT8 |
+| ailia CPU | `--backend ailia_cpu` | CPU | NONE |
 
 Neutron accelerates selected prefill projections and waveform convolutions
-in GPT-SoVITS V2 Pro and Qwen3-TTS. The remaining operations run on the CPU. See
+in GPT-SoVITS V2 Pro and Qwen3-TTS. The remaining operations run on the CPU.
+If Neutron is unavailable, INT8 inference falls back to NEON. See
 [Neutron CMA memory](#neutron-cma-memory) if memory is limited.
 
 To upgrade an existing installation, install the Voice package, then copy

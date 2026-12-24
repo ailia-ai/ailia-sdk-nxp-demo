@@ -75,7 +75,7 @@ class VoiceTests(unittest.TestCase):
             for model in voice.MODELS:
                 gpt = model == "gpt-sovits"
                 rate = 32000 if gpt else 24000
-                for backend, env_id in (("sdk", 0), ("neon", 99), ("npu", 100)):
+                for backend, env_id, mode in (("sdk", 0, 0), ("neon", 0, 1), ("npu", -1, 1)):
                     api = Mock()
                     factory = api.GPTSoVITSV2Pro if gpt else api.Qwen3TTS
                     with (
@@ -84,6 +84,11 @@ class VoiceTests(unittest.TestCase):
                     ):
                         engine = voice.open_model(folder, model, backend, Mock())
                         factory.assert_called_once_with(env_id=env_id, num_thread=6, memory_mode=11)
+                        engine.set_quantization_mode.assert_called_once_with(mode)
+                        self.assertEqual(
+                            [c[0] for c in engine.method_calls[:2]],
+                            ["set_quantization_mode", "open"],
+                        )
                         self.assertEqual(engine.open_dictionary.called, gpt)
                         self.assertTrue(
                             all(

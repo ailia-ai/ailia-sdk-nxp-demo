@@ -24,12 +24,17 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(paths, set(speech.ASSETS))
 
     @patch("scenes.speech.prepare", return_value=["encoder", "decoder", "vad"])
-    def test_whisper_environment_ids(self, prepare):
+    def test_whisper_backends(self, prepare):
         api = Mock()
         with patch.dict("sys.modules", {"ailia_speech": api}):
-            for backend, env_id in (("sdk", 0), ("neon", 99), ("npu", 100)):
+            for backend, env_id, mode in (("sdk", 0, 0), ("neon", 0, 1), ("npu", -1, 1)):
                 with self.subTest(backend=backend):
-                    speech.open_model(Path("."), "tiny", backend, False, False, Mock())
+                    api.reset_mock()
+                    engine = speech.open_model(Path("."), "tiny", backend, False, False, Mock())
+                    engine.set_quantization_mode.assert_called_once_with(mode)
+                    self.assertEqual(
+                        [c[0] for c in engine.method_calls], ["set_quantization_mode", "open"]
+                    )
                     self.assertEqual(api.Whisper.call_args.kwargs["env_id"], env_id)
 
     @patch("scenes.speech.urllib.request.urlopen")

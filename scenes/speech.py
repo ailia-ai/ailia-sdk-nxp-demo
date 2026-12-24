@@ -9,9 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from scenes import ROOT, audio
+from scenes import ROOT, audio, quantization
 
-ENV_IDS = {"sdk": 0, "neon": 99, "npu": 100}
 MODELS = {
     "tiny": "Tiny",
     "base": "Base",
@@ -85,12 +84,14 @@ def open_model(folder, model, backend, live, speakers, send):
 
     files = prepare(folder, assets(model, speakers), lambda msg: send(("status", msg)))
     send(("status", f"Loading Whisper {MODELS[model]}…"))
+    env_id, mode = quantization.BACKENDS[backend]
     engine = speech.Whisper(
-        env_id=ENV_IDS[backend],
+        env_id=env_id,
         memory_mode=11,
         flags=speech.AILIA_SPEECH_FLAG_LIVE if live else 0,
         callback=lambda text: send(("preview", text)),
     )
+    quantization.set_quantization_mode(speech, engine, "ailiaSpeechSetQuantizationMode", mode)
     suffix = "LARGE_V3_TURBO" if model == "turbo" else model.upper()
     options = dict(segmentation_path=files[-2], embedding_path=files[-1]) if speakers else {}
     engine.open(
