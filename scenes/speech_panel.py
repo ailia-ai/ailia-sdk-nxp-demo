@@ -189,8 +189,9 @@ class SpeechPanel(Gtk.Box):
         if final:
             recorder.close()
             self.recorder = None
-        for pcm, complete in recorder.speech_chunks(final):
-            self.submit(pcm, complete)
+        pcm = recorder.speech_input(final)
+        if pcm is not None:
+            self.submit(pcm, final)
 
     def poll(self):
         try:
@@ -202,6 +203,9 @@ class SpeechPanel(Gtk.Box):
                     raise RuntimeError(value)
                 if kind == "ready":
                     self.start()
+                elif kind == "consumed":
+                    if self.recorder:
+                        self.recorder.busy = False
                 elif kind == "status":
                     self.status.set_text(value)
                 elif kind == "preview":

@@ -52,16 +52,38 @@ class AudioTests(unittest.TestCase):
         ]
         recorder = audio.Recorder(continuous=True)
         self.assertNotIn("-d", popen.call_args.args[0])
-        chunks = []
-        for _ in range(5):
+        self.assertTrue(recorder.poll())
+        self.assertIsNone(recorder.speech_input(final=False))
+        self.assertTrue(recorder.poll())
+        first = recorder.speech_input(final=False)
+        self.assertTrue(recorder.busy)
+        for _ in range(2):
             self.assertTrue(recorder.poll())
-            chunks.extend(recorder.speech_chunks(final=False))
+            self.assertIsNone(recorder.speech_input(final=False))
             self.assertLessEqual(len(recorder.pcm), 30 * second)
         self.assertEqual(recorder.total_bytes, len(data))
         self.assertEqual(recorder.pcm, data[-30 * second :])
-        chunks.extend(recorder.speech_chunks(final=True))
-        self.assertEqual([final for _, final in chunks], [False] * 94 + [True])
-        self.assertEqual(b"".join(pcm for pcm, _ in chunks), data)
+        recorder.busy = False
+        backlog = recorder.speech_input(final=False)
+        self.assertEqual(len(backlog), 65 * second)
+        self.assertTrue(recorder.poll())
+        last = recorder.speech_input(final=True)
+        self.assertEqual(len(last), 2)
+        self.assertEqual(first + backlog + last, data)
+        recorder.close()
+
+    @patch("scenes.audio.os.set_blocking")
+    @patch("scenes.audio.subprocess.Popen")
+    def test_stop_while_worker_is_busy(self, popen, _blocking):
+        initial = bytes(2 * audio.RATE + 2)
+        rest = b"ab" * (audio.RATE * 23)
+        popen.return_value.stdout.read.side_effect = [initial, rest]
+        recorder = audio.Recorder(continuous=True)
+        recorder.poll()
+        first = recorder.speech_input(final=False)
+        recorder.poll()
+        self.assertIsNone(recorder.speech_input(final=False))
+        self.assertEqual(first + recorder.speech_input(final=True), initial + rest)
         recorder.close()
 
     @patch("scenes.audio.os.set_blocking")

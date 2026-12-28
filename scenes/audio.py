@@ -64,7 +64,8 @@ class Recorder:
         self.continuous = continuous
         self.pcm = bytearray()
         self.total_bytes = 0
-        self.sent = 0
+        self.pending = bytearray()
+        self.busy = False
         self.process = subprocess.Popen(
             [
                 "arecord",
@@ -90,23 +91,26 @@ class Recorder:
         if chunk:
             self.pcm.extend(chunk)
             self.total_bytes += len(chunk)
+            if self.continuous:
+                self.pending.extend(chunk)
+                # Limit the waveform independently of audio waiting for Whisper.
+                excess = len(self.pcm) // 2 - RATE * SECONDS
+                if excess > 0:
+                    del self.pcm[: 2 * excess]
         return chunk != b"" and (self.continuous or self.total_bytes < 2 * RATE * SECONDS)
 
-    def speech_chunks(self, final):
-        """Send whole seconds, retaining a final sample even at an exact boundary."""
-        second = 2 * RATE
-        end = len(self.pcm) // 2 * 2
-        while end - self.sent > second:
-            yield self.pcm[self.sent : self.sent + second], False
-            self.sent += second
-        if final:
-            yield self.pcm[self.sent : end], True
-            self.sent = end
-        # Discard only submitted audio outside the waveform window.
-        discard = min(self.sent, end - SECONDS * second)
-        if discard > 0:
-            del self.pcm[:discard]
-            self.sent -= discard
+    def speech_input(self, final):
+        """Submit the entire backlog together when the worker is available."""
+        end = len(self.pending) // 2 * 2
+        if not final:
+            if self.busy or end <= 2 * RATE:
+                return None
+            # transcribe_step rejects empty input, even on Stop between reads.
+            end -= 2
+            self.busy = True
+        pcm = bytes(self.pending[:end])
+        del self.pending[:end]
+        return pcm
 
     def close(self):
         if self.process.poll() is None:
