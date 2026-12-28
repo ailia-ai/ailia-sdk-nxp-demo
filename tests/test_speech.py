@@ -62,12 +62,14 @@ class SpeechTests(unittest.TestCase):
         events = Mock()
         queue = Queue()
         text = {"time_stamp_begin": 1, "time_stamp_end": 2.5, "speaker_id": 0, "text": " テスト"}
-        load.return_value.transcribe_step.side_effect = [[], [text], [text]]
+        load.return_value.transcribe_step.side_effect = [[text], [text]]
         for done in (False, True, True):
             queue.put((bytes(128), done, "ja"))
         queue.put(None)
         speech.worker((), queue, events)
         load.assert_called_once()
+        calls = load.return_value.transcribe_step.call_args_list
+        self.assertEqual([(len(c.args[0]), c.args[2]) for c in calls], [(128, True), (64, True)])
         self.assertEqual(
             [call.args[0][0] for call in events.send.call_args_list],
             ["ready", "segment", "done", "segment", "done"],
@@ -75,3 +77,19 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(
             events.send.call_args_list[1].args[0][1], "00:01.0 – 00:02.5    Speaker 0   テスト"
         )
+
+    @patch("scenes.speech.open_model")
+    def test_backlog_preserves_audio_and_finalizes_once(self, load):
+        requests = Queue()
+        for i in range(23):
+            requests.put((i.to_bytes(2, "little"), i == 22, "en"))
+        requests.put(None)
+        load.return_value.transcribe_step.return_value = []
+        events = Mock()
+        speech.worker((), requests, events)
+        calls = load.return_value.transcribe_step.call_args_list
+        self.assertEqual([len(c.args[0]) for c in calls], [10, 10, 3])
+        self.assertEqual([c.args[2] for c in calls], [False, False, True])
+        samples = [int(x * 32768) for c in calls for x in c.args[0]]
+        self.assertEqual(samples, list(range(23)))
+        self.assertEqual([c.args[0][0] for c in events.send.call_args_list], ["ready", "done"])

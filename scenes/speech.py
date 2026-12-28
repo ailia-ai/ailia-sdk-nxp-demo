@@ -6,6 +6,7 @@ import shutil
 import time
 import urllib.request
 from pathlib import Path
+from queue import Empty
 
 import numpy as np
 
@@ -124,7 +125,19 @@ def worker(config, requests, events):
             if message is None:
                 return
             pcm, complete, language = message
-            data = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+            # Live previews can take longer than the one-second capture interval.
+            # Catch up without waiting for new audio or crossing a recording boundary.
+            chunks = [pcm]
+            while not complete and len(chunks) < 10:
+                try:
+                    message = requests.get_nowait()
+                except Empty:
+                    break
+                if message is None:
+                    return
+                pcm, complete, language = message
+                chunks.append(pcm)
+            data = np.frombuffer(b"".join(chunks), dtype="<i2").astype(np.float32) / 32768
             start = time.perf_counter()
             for result in engine.transcribe_step(data, audio.RATE, complete, lang=language):
                 events.send(("segment", segment(result)))
