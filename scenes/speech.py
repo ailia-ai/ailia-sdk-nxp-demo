@@ -132,6 +132,8 @@ def worker(config, requests, events):
             if complete:
                 events.send(("done", round(elapsed * 1000)))
                 elapsed = 0
+            else:
+                events.send(("consumed", None))
     except Exception as exc:
         events.send(("error", str(exc) or type(exc).__name__))
     finally:

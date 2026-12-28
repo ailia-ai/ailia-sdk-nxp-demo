@@ -412,7 +412,7 @@ to install the matching Speech and Voice libraries. Keep the pip Python bindings
 The first run downloads the selected model and Silero VAD. Allow 13 GB for Large or 6.5 GB for Large V3.
 
 - **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV up to 30 seconds long.
-- **Microphone** — Press **Record** and then **Stop**. Recording ends automatically after 30 seconds. A USB microphone and `arecord` are required.
+- **Microphone** — Press **Record** to transcribe continuously until you press **Stop**. The waveform shows the last 30 seconds. A USB microphone and `arecord` are required.
 
 Use **Auto** for language detection and **Diarization** for speaker labels.
 

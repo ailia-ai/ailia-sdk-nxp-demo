@@ -1,4 +1,4 @@
-"""Bounded, in-memory WAV input for Gemma and Whisper."""
+"""WAV input and microphone capture for Gemma and Whisper."""
 
 import io
 import os
@@ -60,8 +60,12 @@ def peaks(pcm, bars):
 class Recorder:
     """Drain arecord from the GTK timer without blocking the UI."""
 
-    def __init__(self):
+    def __init__(self, *, continuous=False):
+        self.continuous = continuous
         self.pcm = bytearray()
+        self.total_bytes = 0
+        self.pending = bytearray()
+        self.busy = False
         self.process = subprocess.Popen(
             [
                 "arecord",
@@ -76,8 +80,7 @@ class Recorder:
                 str(RATE),
                 "-c",
                 "1",
-                "-d",
-                str(SECONDS),
+                *([] if continuous else ["-d", str(SECONDS)]),
             ],
             stdout=subprocess.PIPE,
         )
@@ -87,7 +90,27 @@ class Recorder:
         chunk = self.process.stdout.read()
         if chunk:
             self.pcm.extend(chunk)
-        return chunk != b"" and len(self.pcm) < 2 * RATE * SECONDS
+            self.total_bytes += len(chunk)
+            if self.continuous:
+                self.pending.extend(chunk)
+                # Limit the waveform independently of audio waiting for Whisper.
+                excess = len(self.pcm) // 2 - RATE * SECONDS
+                if excess > 0:
+                    del self.pcm[: 2 * excess]
+        return chunk != b"" and (self.continuous or self.total_bytes < 2 * RATE * SECONDS)
+
+    def speech_input(self, final):
+        """Submit the entire backlog together when the worker is available."""
+        end = len(self.pending) // 2 * 2
+        if not final:
+            if self.busy or end <= 2 * RATE:
+                return None
+            # transcribe_step rejects empty input, even on Stop between reads.
+            end -= 2
+            self.busy = True
+        pcm = bytes(self.pending[:end])
+        del self.pending[:end]
+        return pcm
 
     def close(self):
         if self.process.poll() is None:

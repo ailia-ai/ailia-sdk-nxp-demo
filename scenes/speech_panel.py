@@ -107,7 +107,7 @@ class SpeechPanel(Gtk.Box):
 
     def clear(self):
         self.filename.set_text(
-            "Up to 30 s"
+            "0.0 s"
             if self.live
             else f"{self.path.name}   {len(self.pcm) / (2 * audio.RATE):.1f} s"
         )
@@ -165,9 +165,8 @@ class SpeechPanel(Gtk.Box):
 
     def start(self):
         if self.live:
-            self.recorder = audio.Recorder()
+            self.recorder = audio.Recorder(continuous=True)
             self.pcm = self.recorder.pcm
-            self.sent = 0
             self.status.set_text("Recording…")
             self.action.set_label("Stop")
         else:
@@ -183,19 +182,16 @@ class SpeechPanel(Gtk.Box):
         self.requests.put((bytes(pcm), complete, None if language == "auto" else language))
 
     def capture(self, stop=False):
-        recording = self.recorder.poll() and not stop
+        recorder = self.recorder
+        final = not recorder.poll() or stop
         self.wave.queue_draw()
-        end = len(self.pcm) // 2 * 2
-        self.filename.set_text(f"{end / (2 * audio.RATE):.1f} / 30 s")
-        if recording:
-            # Keep a final sample for FinalizeInputData even on an exact chunk boundary.
-            while end - self.sent > audio.RATE * 2:
-                self.submit(self.pcm[self.sent : self.sent + audio.RATE * 2], False)
-                self.sent += audio.RATE * 2
-        else:
-            self.recorder.close()
+        self.filename.set_text(f"{recorder.total_bytes / (2 * audio.RATE):.1f} s")
+        if final:
+            recorder.close()
             self.recorder = None
-            self.submit(self.pcm[self.sent : end], True)
+        pcm = recorder.speech_input(final)
+        if pcm is not None:
+            self.submit(pcm, final)
 
     def poll(self):
         try:
@@ -207,6 +203,9 @@ class SpeechPanel(Gtk.Box):
                     raise RuntimeError(value)
                 if kind == "ready":
                     self.start()
+                elif kind == "consumed":
+                    if self.recorder:
+                        self.recorder.busy = False
                 elif kind == "status":
                     self.status.set_text(value)
                 elif kind == "preview":

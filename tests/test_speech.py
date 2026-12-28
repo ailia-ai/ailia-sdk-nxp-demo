@@ -68,10 +68,14 @@ class SpeechTests(unittest.TestCase):
         queue.put(None)
         speech.worker((), queue, events)
         load.assert_called_once()
+        calls = load.return_value.transcribe_step.call_args_list
         self.assertEqual(
-            [call.args[0][0] for call in events.send.call_args_list],
-            ["ready", "segment", "done", "segment", "done"],
+            [(len(c.args[0]), c.args[2]) for c in calls], [(64, False), (64, True), (64, True)]
         )
         self.assertEqual(
-            events.send.call_args_list[1].args[0][1], "00:01.0 – 00:02.5    Speaker 0   テスト"
+            [call.args[0][0] for call in events.send.call_args_list],
+            ["ready", "consumed", "segment", "done", "segment", "done"],
+        )
+        self.assertEqual(
+            events.send.call_args_list[2].args[0][1], "00:01.0 – 00:02.5    Speaker 0   テスト"
         )
