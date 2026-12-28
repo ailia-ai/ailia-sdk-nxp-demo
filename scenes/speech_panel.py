@@ -46,13 +46,18 @@ class SpeechPanel(Gtk.Box):
         self.source = choice({"wav": "WAV file", "mic": "Microphone"})
         self.browse = Gtk.Button(label="Open WAV…")
         self.browse.connect("clicked", self.choose)
+        self.live_transcribe = Gtk.CheckButton(label="Live Transcribe")
+        self.live_transcribe.set_active(False)
+        for item in (self.browse, self.live_transcribe):
+            item.set_no_show_all(True)
+            item.get_child().show()
         self.filename = Gtk.Label(xalign=0)
         self.filename.set_ellipsize(3)
         self.action = Gtk.Button(label="Transcribe")
         self.action.get_style_context().add_class("primary")
         self.action.connect("clicked", self.run)
         self.inputs = Gtk.Box(spacing=12)
-        for item in (self.source, self.browse, self.filename, self.action):
+        for item in (self.source, self.browse, self.live_transcribe, self.filename, self.action):
             self.inputs.pack_start(item, item == self.filename, item == self.filename, 0)
         self.pack_start(self.inputs, False, False, 0)
         self.wave = Gtk.DrawingArea()
@@ -77,11 +82,12 @@ class SpeechPanel(Gtk.Box):
         self.pack_start(scroll, True, True, 0)
         for item in (self.model, self.backend, self.language, self.source):
             item.connect("changed", self.reset)
+        self.live_transcribe.connect("toggled", self.reset)
         self.speakers.connect("toggled", self.reset)
         self.reset()
 
     @property
-    def live(self):
+    def microphone(self):
         return self.source.get_active_id() == "mic"
 
     def choose(self, *_):
@@ -102,13 +108,13 @@ class SpeechPanel(Gtk.Box):
 
     def reset(self, *_):
         self.close()
-        self.pcm = b"" if self.live else self.wav
+        self.pcm = b"" if self.microphone else self.wav
         self.clear()
 
     def clear(self):
         self.filename.set_text(
             "0.0 s"
-            if self.live
+            if self.microphone
             else f"{self.path.name}   {len(self.pcm) / (2 * audio.RATE):.1f} s"
         )
         self.wave.queue_draw()
@@ -121,8 +127,11 @@ class SpeechPanel(Gtk.Box):
     def idle(self):
         self.settings.set_sensitive(True)
         self.source.set_sensitive(True)
-        self.browse.set_sensitive(not self.live)
-        self.action.set_label("Record" if self.live else "Transcribe")
+        self.browse.set_visible(not self.microphone)
+        self.live_transcribe.set_visible(self.microphone)
+        self.live_transcribe.set_sensitive(True)
+        self.browse.set_sensitive(True)
+        self.action.set_label("Record" if self.microphone else "Transcribe")
         self.action.set_sensitive(True)
 
     def run(self, *_):
@@ -139,6 +148,7 @@ class SpeechPanel(Gtk.Box):
             self.settings.set_sensitive(False)
             self.source.set_sensitive(False)
             self.browse.set_sensitive(False)
+            self.live_transcribe.set_sensitive(False)
             self.action.set_label("Cancel")
             self.timer = GLib.timeout_add(40, self.poll)
             if self.process:
@@ -152,7 +162,7 @@ class SpeechPanel(Gtk.Box):
                 self.folder,
                 self.model.get_active_id(),
                 self.backend.get_active_id(),
-                self.live,
+                self.microphone and self.live_transcribe.get_active(),
                 self.speakers.get_active(),
             )
             self.process = ctx.Process(
@@ -164,7 +174,7 @@ class SpeechPanel(Gtk.Box):
             self.fail(exc)
 
     def start(self):
-        if self.live:
+        if self.microphone:
             self.recorder = audio.Recorder(continuous=True)
             self.pcm = self.recorder.pcm
             self.status.set_text("Recording…")
