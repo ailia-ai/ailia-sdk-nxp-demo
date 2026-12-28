@@ -36,3 +36,39 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(recorder.pcm, b"\x00\x01")
         recorder.close()
         proc.stdout.close.assert_called_once()
+
+    @patch("scenes.audio.os.set_blocking")
+    @patch("scenes.audio.subprocess.Popen")
+    def test_continuous_speech(self, popen, _blocking):
+        second = 2 * audio.RATE
+        data = b"".join(bytes([i]) * second for i in range(95))
+        # Split a sample between reads, then stop exactly on a second boundary.
+        popen.return_value.stdout.read.side_effect = [
+            data[:1],
+            data[1 : second * 30],
+            data[second * 30 : second * 61],
+            data[second * 61 :],
+            None,
+        ]
+        recorder = audio.Recorder(continuous=True)
+        self.assertNotIn("-d", popen.call_args.args[0])
+        chunks = []
+        for _ in range(5):
+            self.assertTrue(recorder.poll())
+            chunks.extend(recorder.speech_chunks(final=False))
+            self.assertLessEqual(len(recorder.pcm), 30 * second)
+        self.assertEqual(recorder.total_bytes, len(data))
+        self.assertEqual(recorder.pcm, data[-30 * second :])
+        chunks.extend(recorder.speech_chunks(final=True))
+        self.assertEqual([final for _, final in chunks], [False] * 94 + [True])
+        self.assertEqual(b"".join(pcm for pcm, _ in chunks), data)
+        recorder.close()
+
+    @patch("scenes.audio.os.set_blocking")
+    @patch("scenes.audio.subprocess.Popen")
+    def test_default_recorder_still_stops_at_limit(self, popen, _blocking):
+        popen.return_value.stdout.read.return_value = bytes(2 * audio.RATE * audio.SECONDS)
+        recorder = audio.Recorder()
+        self.assertEqual(popen.call_args.args[0][-2:], ["-d", "30"])
+        self.assertFalse(recorder.poll())
+        recorder.close()

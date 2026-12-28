@@ -1,4 +1,4 @@
-"""Bounded, in-memory WAV input for Gemma and Whisper."""
+"""WAV input and microphone capture for Gemma and Whisper."""
 
 import io
 import os
@@ -60,8 +60,11 @@ def peaks(pcm, bars):
 class Recorder:
     """Drain arecord from the GTK timer without blocking the UI."""
 
-    def __init__(self):
+    def __init__(self, *, continuous=False):
+        self.continuous = continuous
         self.pcm = bytearray()
+        self.total_bytes = 0
+        self.sent = 0
         self.process = subprocess.Popen(
             [
                 "arecord",
@@ -76,8 +79,7 @@ class Recorder:
                 str(RATE),
                 "-c",
                 "1",
-                "-d",
-                str(SECONDS),
+                *([] if continuous else ["-d", str(SECONDS)]),
             ],
             stdout=subprocess.PIPE,
         )
@@ -87,7 +89,24 @@ class Recorder:
         chunk = self.process.stdout.read()
         if chunk:
             self.pcm.extend(chunk)
-        return chunk != b"" and len(self.pcm) < 2 * RATE * SECONDS
+            self.total_bytes += len(chunk)
+        return chunk != b"" and (self.continuous or self.total_bytes < 2 * RATE * SECONDS)
+
+    def speech_chunks(self, final):
+        """Send whole seconds, retaining a final sample even at an exact boundary."""
+        second = 2 * RATE
+        end = len(self.pcm) // 2 * 2
+        while end - self.sent > second:
+            yield self.pcm[self.sent : self.sent + second], False
+            self.sent += second
+        if final:
+            yield self.pcm[self.sent : end], True
+            self.sent = end
+        # Discard only submitted audio outside the waveform window.
+        discard = min(self.sent, end - SECONDS * second)
+        if discard > 0:
+            del self.pcm[:discard]
+            self.sent -= discard
 
     def close(self):
         if self.process.poll() is None:
