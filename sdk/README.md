@@ -56,8 +56,8 @@ For a virtual environment, omit `--package-dir` and use that environment's Pytho
 ## ailia Speech
 
 The installer also replaces `libailia_speech.so` in `ailia_speech`.
-The i.MX95 binary was built from `ailia-speech` revision `5d3b9fc7` with
-GCC 11.4 and `BUILD_NEUTRON=ON`. It retains configurable CMA allocation.
+The i.MX95 binary was built from `ailia-speech` revision `55aea1e4` with
+GCC 15.2 in ARM64 Release mode. Whisper and SenseVoice Small support INT8 inference on Neutron and NEON.
 
 ## Speech and Voice quantization
 

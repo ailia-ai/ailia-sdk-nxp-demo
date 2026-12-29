@@ -14,8 +14,13 @@ class SpeechTests(unittest.TestCase):
         paths = set()
         for model in speech.MODELS:
             names = speech.assets(model, True)
-            self.assertIn("encoder_", names[0])
-            self.assertIn("decoder_", names[1])
+            if model == "sensevoice":
+                self.assertEqual(names[0], "sensevoice/sensevoice_small_fp16.onnx")
+                self.assertEqual(names[1], "sensevoice/sensevoice_small.model")
+            else:
+                self.assertIn("encoder_", names[0])
+                self.assertIn("decoder_", names[1])
+            self.assertEqual(names[2], speech.VAD)
             self.assertEqual(names[:-2], speech.assets(model, False))
             self.assertEqual(
                 sum(p.endswith(".pb") for p in names), 2 if model in ("large", "large_v3") else 0
@@ -36,6 +41,29 @@ class SpeechTests(unittest.TestCase):
                         [c[0] for c in engine.method_calls], ["set_quantization_mode", "open"]
                     )
                     self.assertEqual(api.Whisper.call_args.kwargs["env_id"], env_id)
+
+    @patch("scenes.speech.prepare", return_value=["onnx", "tokens", "vad", "seg", "emb"])
+    def test_sensevoice_backends(self, prepare):
+        api = Mock()
+        with patch.dict("sys.modules", {"ailia_speech": api}):
+            for backend, env_id, mode in (("sdk", 0, 0), ("neon", 0, 1), ("npu", -1, 1)):
+                with self.subTest(backend=backend):
+                    api.reset_mock()
+                    engine = speech.open_model(Path("."), "sensevoice", backend, True, True, Mock())
+                    self.assertEqual(api.SenseVoice.call_args.kwargs["env_id"], env_id)
+                    self.assertEqual(
+                        api.SenseVoice.call_args.kwargs["flags"], api.AILIA_SPEECH_FLAG_LIVE
+                    )
+                    engine.set_quantization_mode.assert_called_once_with(mode)
+                    engine.open.assert_called_once_with(
+                        "onnx",
+                        "tokens",
+                        model_type=api.AILIA_SPEECH_MODEL_TYPE_SENSEVOICE_SMALL,
+                        vad_path="vad",
+                        segmentation_path="seg",
+                        embedding_path="emb",
+                    )
+                    api.Whisper.assert_not_called()
 
     @patch("scenes.speech.urllib.request.urlopen")
     def test_cache_and_incomplete_download(self, request):

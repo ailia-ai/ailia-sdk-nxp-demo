@@ -7,6 +7,14 @@
     "bytes": 26530309,
     "etag": "28caea8939ee1ba5107b31e5a62dc129"
   },
+  "sensevoice/sensevoice_small.model": {
+    "bytes": 377341,
+    "etag": "2066060bf5f4f9c535f7ecb3592100c2"
+  },
+  "sensevoice/sensevoice_small_fp16.onnx": {
+    "bytes": 469254496,
+    "etag": "06af610b65e2b10b742031e92f8627fd"
+  },
   "silero-vad/silero_vad_v6_2.onnx": {
     "bytes": 2327524,
     "etag": "302cb198a7bb0400c62b73db2942737f"

@@ -26,18 +26,8 @@ class SpeechPanel(Gtk.Box):
         self.model = choice(speech.MODELS)
         self.model.set_active_id("turbo")
         self.backend = choice({"npu": "Neutron NPU", "neon": "NEON CPU", "sdk": "ailia SDK CPU"})
-        self.language = choice(
-            {
-                "auto": "Auto",
-                "ja": "Japanese",
-                "en": "English",
-                "zh": "Chinese",
-                "ko": "Korean",
-                "fr": "French",
-                "de": "German",
-                "es": "Spanish",
-            }
-        )
+        self.language = Gtk.ComboBoxText()
+        self.update_languages()
         self.speakers = Gtk.CheckButton(label="Diarization")
         self.settings = Gtk.Box(spacing=12)
         for item in (self.model, self.backend, self.language, self.speakers):
@@ -79,11 +69,30 @@ class SpeechPanel(Gtk.Box):
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.add(self.result)
         self.pack_start(scroll, True, True, 0)
-        for item in (self.model, self.backend, self.language, self.source):
+        self.model.connect("changed", self.update_languages)
+        for item in (self.backend, self.language, self.source):
             item.connect("changed", self.reset)
         self.live_transcribe.connect("toggled", self.reset)
         self.speakers.connect("toggled", self.reset)
         self.reset()
+
+    def update_languages(self, *_):
+        selected = self.language.get_active_id()
+        languages = {
+            "auto": "Auto",
+            "ja": "Japanese",
+            "en": "English",
+            "zh": "Chinese",
+            "ko": "Korean",
+        }
+        if self.model.get_active_id() == "sensevoice":
+            languages["yue"] = "Cantonese"
+        else:
+            languages.update(fr="French", de="German", es="Spanish")
+        self.language.remove_all()
+        for key, label in languages.items():
+            self.language.append(key, label)
+        self.language.set_active_id(selected if selected in languages else "auto")
 
     @property
     def microphone(self):

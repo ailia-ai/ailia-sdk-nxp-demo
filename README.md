@@ -53,7 +53,7 @@ python3 scripts/copy_sdk.py --install-npu --package-dir ./python/ailia
 ```
 
 The launcher downloads missing SAM 2.1 auxiliary files and the ViT INT4 model from ailia-models, verifies their SHA-256 hashes and caches them in `models/`.
-Whisper, Voice and Gemma download their weights on first use. Keep Grounding DINO's ONNX file and its `.dataNN` weight files together.
+Whisper, SenseVoice, Voice and Gemma download their weights on first use. Keep Grounding DINO's ONNX file and its `.dataNN` weight files together.
 See [calibration records](calibration/) for the four calibrated vision models.
 
 ### License
@@ -74,7 +74,7 @@ Use the title bar to close it. When launching over SSH, set `XDG_RUNTIME_DIR` an
 | [Grounding DINO](#grounding-dino) | `sh launch.sh --model grounding` | Detect objects using an English prompt. |
 | [Depth Anything V2](#depth-anything-v2) | `sh launch.sh --model depth` | Estimate indoor distances in meters. |
 | [ViT-B/16 INT4](#vit-b16-int4) | `sh launch.sh --model vit` | Show the top five ImageNet predictions. |
-| [Whisper](#ailia-speech--whisper) | `sh launch.sh --model speech` | Transcribe a WAV file or microphone input. |
+| [Whisper / SenseVoice](#ailia-speech--whisper-and-sensevoice) | `sh launch.sh --model speech` | Transcribe a WAV file or microphone input. |
 | [GPT-SoVITS V2 Pro](#ailia-voice) | `sh launch.sh --model gpt-sovits` | Synthesize Japanese text at 32 kHz. |
 | [Qwen3-TTS 0.6B](#ailia-voice) | `sh launch.sh --model qwen3-tts` | Synthesize Japanese text at 24 kHz. |
 | [Gemma 4 E2B / E4B](#ailia-llm--gemma-4) | `sh launch.sh --model llm` | Chat, analyze images or audio, and use tools. |
@@ -398,10 +398,11 @@ With a 512 MiB CMA allocation, a separate ORT profile confirmed that all 72 MatM
 PYTHONPATH=./python python3 scripts/benchmark_vit.py --backend ailia_npu --output /tmp/vit-ailia-npu.json
 ```
 
-## ailia Speech / Whisper
+## ailia Speech / Whisper and SenseVoice
 
 Choose **Speech2Text** to transcribe audio with **Large V3 Turbo** on **Neutron NPU** by default.
-Whisper and Voice share the [same quantization settings](sdk/README.md#speech-and-voice-quantization).
+Select **SenseVoice Small** for an alternative to Whisper. The first run downloads its FP16 model and tokenizer (about 470 MB).
+Speech and Voice share the [same quantization settings](sdk/README.md#speech-and-voice-quantization).
 Use `--backend ailia_npu` for automatic INT8 acceleration, `--backend neon` for
 CPU-only INT8, or `--backend ailia_cpu` for the standard SDK CPU path.
 Earlier versions of the Speech demo used `ailia_cpu` for NEON CPU.
@@ -414,7 +415,7 @@ The first run downloads the selected model and Silero VAD. Allow 13 GB for Large
 - **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV. The demo streams the file in real time until the end or until you press **Stop**.
 - **Microphone** — Press **Record** to transcribe continuously until you press **Stop**. A USB microphone and `arecord` are required.
 
-Both inputs support continuous transcription without a time limit. The waveform shows the last 30 seconds. **Live Transcribe** (off by default) lets Whisper process shorter buffers. Use **Auto** for language detection and **Diarization** for speaker labels.
+Both inputs support continuous transcription without a time limit. The waveform shows the last 30 seconds. **Live Transcribe** (off by default) lets the recognizer process shorter buffers. Use **Auto** for language detection and **Diarization** for speaker labels.
 
 ### Benchmark
 
