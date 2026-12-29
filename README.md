@@ -411,10 +411,10 @@ to install the matching Speech and Voice libraries. Keep the pip Python bindings
 
 The first run downloads the selected model and Silero VAD. Allow 13 GB for Large or 6.5 GB for Large V3.
 
-- **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV up to 30 seconds long.
-- **Microphone** — Press **Record** to transcribe continuously until you press **Stop**. **Live Transcribe** (off by default) lets Whisper start processing shorter audio buffers. The waveform shows the last 30 seconds. A USB microphone and `arecord` are required.
+- **WAV file** — Press **Transcribe** for the bundled sample or open a 16 kHz, 16-bit mono WAV. The demo streams the file in real time until the end or until you press **Stop**.
+- **Microphone** — Press **Record** to transcribe continuously until you press **Stop**. A USB microphone and `arecord` are required.
 
-Use **Auto** for language detection and **Diarization** for speaker labels.
+Both inputs support continuous transcription without a time limit. The waveform shows the last 30 seconds. **Live Transcribe** (off by default) lets Whisper process shorter buffers. Use **Auto** for language detection and **Diarization** for speaker labels.
 
 ### Benchmark
 

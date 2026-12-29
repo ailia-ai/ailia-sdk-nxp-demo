@@ -1,4 +1,4 @@
-"""GTK Speech2Text scene with a live microphone or a short WAV recording."""
+"""GTK Speech2Text scene with a live microphone or a streaming WAV file."""
 
 import multiprocessing
 from pathlib import Path
@@ -22,7 +22,7 @@ class SpeechPanel(Gtk.Box):
         self.window, self.folder, self.snapshot = window, models / "whisper", snapshot
         self.process = self.recorder = self.timer = None
         self.path = audio.SAMPLE
-        self.wav = audio.read_pcm(str(self.path))
+        self.preview, self.duration = audio.wav_preview(str(self.path))
         self.model = choice(speech.MODELS)
         self.model.set_active_id("turbo")
         self.backend = choice({"npu": "Neutron NPU", "neon": "NEON CPU", "sdk": "ailia SDK CPU"})
@@ -48,9 +48,8 @@ class SpeechPanel(Gtk.Box):
         self.browse.connect("clicked", self.choose)
         self.live_transcribe = Gtk.CheckButton(label="Live Transcribe")
         self.live_transcribe.set_active(False)
-        for item in (self.browse, self.live_transcribe):
-            item.set_no_show_all(True)
-            item.get_child().show()
+        self.browse.set_no_show_all(True)
+        self.browse.get_child().show()
         self.filename = Gtk.Label(xalign=0)
         self.filename.set_ellipsize(3)
         self.action = Gtk.Button(label="Transcribe")
@@ -98,7 +97,7 @@ class SpeechPanel(Gtk.Box):
         try:
             if dialog.run() == Gtk.ResponseType.OK:
                 path = Path(dialog.get_filename())
-                self.wav = self.pcm = audio.read_pcm(str(path), strict=True)
+                self.preview, self.duration = audio.wav_preview(str(path))
                 self.path = path
                 self.clear()
         except Exception as exc:
@@ -108,14 +107,12 @@ class SpeechPanel(Gtk.Box):
 
     def reset(self, *_):
         self.close()
-        self.pcm = b"" if self.microphone else self.wav
         self.clear()
 
     def clear(self):
+        self.pcm = b"" if self.microphone else self.preview
         self.filename.set_text(
-            "0.0 s"
-            if self.microphone
-            else f"{self.path.name}   {len(self.pcm) / (2 * audio.RATE):.1f} s"
+            "0.0 s" if self.microphone else f"{self.path.name}   {self.duration:.1f} s"
         )
         self.wave.queue_draw()
         self.result.set_text("")
@@ -128,7 +125,6 @@ class SpeechPanel(Gtk.Box):
         self.settings.set_sensitive(True)
         self.source.set_sensitive(True)
         self.browse.set_visible(not self.microphone)
-        self.live_transcribe.set_visible(self.microphone)
         self.live_transcribe.set_sensitive(True)
         self.browse.set_sensitive(True)
         self.action.set_label("Record" if self.microphone else "Transcribe")
@@ -162,7 +158,7 @@ class SpeechPanel(Gtk.Box):
                 self.folder,
                 self.model.get_active_id(),
                 self.backend.get_active_id(),
-                self.microphone and self.live_transcribe.get_active(),
+                self.live_transcribe.get_active(),
                 self.speakers.get_active(),
             )
             self.process = ctx.Process(
@@ -174,13 +170,12 @@ class SpeechPanel(Gtk.Box):
             self.fail(exc)
 
     def start(self):
-        if self.microphone:
-            self.recorder = audio.Recorder(continuous=True)
-            self.pcm = self.recorder.pcm
-            self.status.set_text("Recording…")
-            self.action.set_label("Stop")
-        else:
-            self.submit(self.pcm, True)
+        self.recorder = (
+            audio.Recorder(continuous=True) if self.microphone else audio.WavStream(self.path)
+        )
+        self.pcm = self.recorder.pcm
+        self.status.set_text("Recording…" if self.microphone else "Transcribing…")
+        self.action.set_label("Stop")
 
     def submit(self, pcm, complete):
         if not pcm:
@@ -195,7 +190,10 @@ class SpeechPanel(Gtk.Box):
         recorder = self.recorder
         final = not recorder.poll() or stop
         self.wave.queue_draw()
-        self.filename.set_text(f"{recorder.total_bytes / (2 * audio.RATE):.1f} s")
+        elapsed = recorder.total_bytes / (2 * audio.RATE)
+        self.filename.set_text(
+            f"{elapsed:.1f} s" if self.microphone else f"{elapsed:.1f} / {self.duration:.1f} s"
+        )
         if final:
             recorder.close()
             self.recorder = None
