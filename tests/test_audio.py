@@ -1,4 +1,7 @@
+import tempfile
 import unittest
+import wave
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from scenes import audio
@@ -11,6 +14,53 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(audio.samples(audio.encode(pcm)), pcm)
         self.assertEqual(len(audio.samples(audio.encode(pcm * 4))), 2 * audio.RATE * 30)
         self.assertRaises(ValueError, audio.encode, b"")
+
+    @patch("scenes.audio.time.monotonic")
+    def test_wav_stream(self, clock):
+        second = 2 * audio.RATE
+        data = b"".join(bytes([i]) * second for i in range(95)) + b"ab"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "long.wav"
+            with wave.open(str(path), "wb") as wav:
+                wav.setparams((1, 2, audio.RATE, 0, "NONE", ""))
+                wav.writeframes(data)
+            preview, duration = audio.wav_preview(str(path))
+            self.assertEqual(preview, data[: 30 * second])
+            self.assertAlmostEqual(duration, 95 + 1 / audio.RATE)
+
+            clock.return_value = 100
+            stream = audio.WavStream(path)
+            try:
+                clock.return_value = 101.5
+                self.assertTrue(stream.poll())
+                self.assertEqual(stream.total_bytes, second * 3 // 2)
+                first = stream.speech_input(final=False)
+                clock.return_value = 142
+                self.assertTrue(stream.poll())
+                self.assertIsNone(stream.speech_input(final=False))
+                stream.busy = False
+                backlog = stream.speech_input(final=False)
+                self.assertEqual(len(first + backlog), 42 * second - 2)
+                clock.return_value = 196
+                self.assertFalse(stream.poll())
+                last = stream.speech_input(final=True)
+                self.assertEqual(first + backlog + last, data)
+                self.assertEqual(stream.pcm, data[-30 * second :])
+            finally:
+                stream.close()
+
+    @patch("scenes.audio.time.monotonic")
+    def test_wav_stop_and_restart(self, clock):
+        clock.side_effect = [10, 10.25, 100, 100.25]
+        expected = audio.samples(audio.SAMPLE.read_bytes())[: audio.RATE // 2]
+        for _ in range(2):
+            stream = audio.WavStream(audio.SAMPLE)
+            try:
+                self.assertTrue(stream.poll())
+                self.assertIsNone(stream.speech_input(final=False))
+                self.assertEqual(stream.speech_input(final=True), expected)
+            finally:
+                stream.close()
 
     def test_waveform(self):
         peaks = audio.peaks(b"\x00\x80\x00\x00\x00\x40", 2)

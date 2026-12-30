@@ -1,4 +1,4 @@
-"""Whisper model assets and a persistent, isolated ailia Speech session."""
+"""Speech model assets and a persistent, isolated ailia Speech session."""
 
 import hashlib
 import json
@@ -19,12 +19,13 @@ MODELS = {
     "large": "Large",
     "large_v3": "Large V3",
     "turbo": "Large V3 Turbo",
+    "sensevoice": "SenseVoice Small",
 }
 ASSETS = json.loads((ROOT / "models/whisper_manifest.json").read_text())
 VAD = "silero-vad/silero_vad_v6_2.onnx"
 
 
-def assets(model, speakers):
+def whisper_assets(model):
     suffix = {
         "medium": "_fp16.opt3",
         "turbo": "_fp16.opt",
@@ -38,6 +39,14 @@ def assets(model, speakers):
     ]
     if not suffix:
         paths.extend([name.replace(".onnx", "_weights.pb") for name in paths[:2]])
+    return paths
+
+
+def assets(model, speakers):
+    if model == "sensevoice":
+        paths = ["sensevoice/sensevoice_small_fp16.onnx", "sensevoice/sensevoice_small.model", VAD]
+    else:
+        paths = whisper_assets(model)
     if speakers:
         paths.extend(["pyannote-audio/segmentation.onnx", "pyannote-audio/speaker-embedding.onnx"])
     return paths
@@ -67,7 +76,7 @@ def prepare(folder, paths, report):
                     digest.update(chunk)
                     received += len(chunk)
                     if received % (8 * 2**20) < len(chunk):
-                        report(f"Downloading Whisper  {received / total:.0%}")
+                        report(f"Downloading speech model  {received / total:.0%}")
             if (
                 digest.hexdigest() != ASSETS[name]["etag"]
                 or tmp.stat().st_size != ASSETS[name]["bytes"]
@@ -82,22 +91,29 @@ def prepare(folder, paths, report):
 def open_model(folder, model, backend, live, speakers, send):
     import ailia_speech as speech
 
+    if model == "sensevoice":
+        engine_class = speech.SenseVoice
+        model_type = speech.AILIA_SPEECH_MODEL_TYPE_SENSEVOICE_SMALL
+    else:
+        engine_class = speech.Whisper
+        suffix = "LARGE_V3_TURBO" if model == "turbo" else model.upper()
+        model_type = getattr(speech, "AILIA_SPEECH_MODEL_TYPE_WHISPER_MULTILINGUAL_" + suffix)
+
     files = prepare(folder, assets(model, speakers), lambda msg: send(("status", msg)))
-    send(("status", f"Loading Whisper {MODELS[model]}…"))
+    send(("status", f"Loading {MODELS[model]}…"))
     env_id, mode = quantization.BACKENDS[backend]
-    engine = speech.Whisper(
+    engine = engine_class(
         env_id=env_id,
         memory_mode=11,
         flags=speech.AILIA_SPEECH_FLAG_LIVE if live else 0,
         callback=lambda text: send(("preview", text)),
     )
     quantization.set_quantization_mode(speech, engine, "ailiaSpeechSetQuantizationMode", mode)
-    suffix = "LARGE_V3_TURBO" if model == "turbo" else model.upper()
     options = dict(segmentation_path=files[-2], embedding_path=files[-1]) if speakers else {}
     engine.open(
         files[0],
         files[1],
-        model_type=getattr(speech, "AILIA_SPEECH_MODEL_TYPE_WHISPER_MULTILINGUAL_" + suffix),
+        model_type=model_type,
         vad_path=files[2],
         **options,
     )

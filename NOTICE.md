@@ -116,6 +116,7 @@ The ALM and Speech2Text sample [demo.wav](audio/demo.wav) comes from [ailia-mode
 ## ailia Speech
 
 Speech2Text downloads [Whisper](licenses/LICENSE_WHISPER.txt),
+[SenseVoice Small](licenses/LICENSE_SENSEVOICE.txt),
 [Silero VAD](licenses/LICENSE_SILERO_VAD.txt) and optional
 [pyannote.audio](licenses/LICENSE_PYANNOTE_AUDIO.txt) models from ailia-models.
 The bundled ARM64 speech runtime uses the ailia license.

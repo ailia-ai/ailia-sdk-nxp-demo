@@ -3,6 +3,7 @@
 import io
 import os
 import subprocess
+import time
 import wave
 from pathlib import Path
 
@@ -36,16 +37,23 @@ def encode(pcm):
 
 
 def samples(data):
-    return read_pcm(io.BytesIO(data))
+    return wav_preview(io.BytesIO(data))[0]
 
 
-def read_pcm(stream, *, strict=False):
-    with wave.open(stream) as wav:
-        if wav.getsampwidth() != 2 or wav.getnchannels() != 1 or wav.getframerate() != RATE:
-            raise ValueError("Use a 16 kHz, 16-bit mono WAV.")
-        if strict and not 0 < wav.getnframes() <= RATE * SECONDS:
-            raise ValueError(f"Choose a WAV file up to {SECONDS} seconds long.")
-        return wav.readframes(RATE * SECONDS)
+def _open_wav(stream):
+    wav = wave.open(stream)
+    if wav.getsampwidth() != 2 or wav.getnchannels() != 1 or wav.getframerate() != RATE:
+        wav.close()
+        raise ValueError("Use a 16 kHz, 16-bit mono WAV.")
+    if not wav.getnframes():
+        wav.close()
+        raise ValueError("The WAV file is empty.")
+    return wav
+
+
+def wav_preview(stream):
+    with _open_wav(stream) as wav:
+        return wav.readframes(RATE * SECONDS), wav.getnframes() / RATE
 
 
 def peaks(pcm, bars):
@@ -57,15 +65,68 @@ def peaks(pcm, bars):
     return np.abs(data).reshape(-1, stride).max(axis=1) / 32768
 
 
-class Recorder:
-    """Drain arecord from the GTK timer without blocking the UI."""
+class _AudioBuffer:
+    """Keep the waveform separate from audio waiting for Whisper."""
 
-    def __init__(self, *, continuous=False):
+    def __init__(self, continuous):
         self.continuous = continuous
         self.pcm = bytearray()
         self.total_bytes = 0
         self.pending = bytearray()
         self.busy = False
+
+    def _append(self, chunk):
+        if chunk:
+            self.pcm.extend(chunk)
+            self.total_bytes += len(chunk)
+            if self.continuous:
+                self.pending.extend(chunk)
+                excess = len(self.pcm) // 2 - RATE * SECONDS
+                if excess > 0:
+                    del self.pcm[: 2 * excess]
+
+    def speech_input(self, final):
+        """Submit the entire backlog together when the worker is available."""
+        end = len(self.pending) // 2 * 2
+        if not final:
+            if self.busy or end <= 2 * RATE:
+                return None
+            # transcribe_step rejects empty input, even on Stop between reads.
+            end -= 2
+            self.busy = True
+        pcm = bytes(self.pending[:end])
+        del self.pending[:end]
+        return pcm
+
+
+class WavStream(_AudioBuffer):
+    """Feed WAV samples at their original rate, independent of GTK timer jitter."""
+
+    def __init__(self, path):
+        super().__init__(continuous=True)
+        self.wav = _open_wav(str(path))
+        self.started = time.monotonic()
+
+    def poll(self):
+        frames = self.wav.getnframes()
+        target = min(frames, int((time.monotonic() - self.started) * RATE))
+        count = target - self.wav.tell()
+        if count > 0:
+            chunk = self.wav.readframes(count)
+            if len(chunk) != 2 * count:
+                raise ValueError("The WAV file ended unexpectedly.")
+            self._append(chunk)
+        return self.wav.tell() < frames
+
+    def close(self):
+        self.wav.close()
+
+
+class Recorder(_AudioBuffer):
+    """Drain arecord from the GTK timer without blocking the UI."""
+
+    def __init__(self, *, continuous=False):
+        super().__init__(continuous)
         self.process = subprocess.Popen(
             [
                 "arecord",
@@ -88,29 +149,8 @@ class Recorder:
 
     def poll(self):
         chunk = self.process.stdout.read()
-        if chunk:
-            self.pcm.extend(chunk)
-            self.total_bytes += len(chunk)
-            if self.continuous:
-                self.pending.extend(chunk)
-                # Limit the waveform independently of audio waiting for Whisper.
-                excess = len(self.pcm) // 2 - RATE * SECONDS
-                if excess > 0:
-                    del self.pcm[: 2 * excess]
+        self._append(chunk)
         return chunk != b"" and (self.continuous or self.total_bytes < 2 * RATE * SECONDS)
-
-    def speech_input(self, final):
-        """Submit the entire backlog together when the worker is available."""
-        end = len(self.pending) // 2 * 2
-        if not final:
-            if self.busy or end <= 2 * RATE:
-                return None
-            # transcribe_step rejects empty input, even on Stop between reads.
-            end -= 2
-            self.busy = True
-        pcm = bytes(self.pending[:end])
-        del self.pending[:end]
-        return pcm
 
     def close(self):
         if self.process.poll() is None:
